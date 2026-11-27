@@ -235,6 +235,18 @@ public struct CameraView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     Button {
+                        cameraManager.settings.watermarkEnabled.toggle()
+                    } label: {
+                        Label("Watermark", systemImage: "signature")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(cameraManager.settings.watermarkEnabled ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B).opacity(0.85))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+
+                    Button {
                         cameraManager.settings.eyeContact.toggle()
                     } label: {
                         Label("Eye Contact", systemImage: "eye.circle.fill")

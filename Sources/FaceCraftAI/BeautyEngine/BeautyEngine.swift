@@ -28,6 +28,8 @@ struct BeautyUniforms {
     var eyeContact: Float
     var hasPersonMask: Float
     var hasCustomBG: Float
+    var watermarkEnabled: Float
+    var hasWatermark: Float
 }
 
 public final class BeautyEngine: @unchecked Sendable {
@@ -37,6 +39,7 @@ public final class BeautyEngine: @unchecked Sendable {
     private var textureCache: CVMetalTextureCache?
     private var outputPool: CVPixelBufferPool?
     private var customBGTexture: MTLTexture?
+    private var watermarkTexture: MTLTexture?
     private var poolWidth = 0
     private var poolHeight = 0
 
@@ -48,7 +51,7 @@ public final class BeautyEngine: @unchecked Sendable {
         let loader = MTKTextureLoader(device: device)
         customBGTexture = try? loader.newTexture(
             cgImage: cgImage,
-            options: [.SRGB: false, .origin: MTKTextureLoader.Origin.topLeft]
+            options: [.SRGB: false]
         )
     }
 
@@ -65,6 +68,14 @@ public final class BeautyEngine: @unchecked Sendable {
         self.commandQueue = commandQueue
 
         CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &textureCache)
+
+        if let wmURL = Bundle.main.url(forResource: "Watermark", withExtension: "png") {
+            let loader = MTKTextureLoader(device: device)
+            watermarkTexture = try? loader.newTexture(
+                URL: wmURL,
+                options: [.SRGB: false]
+            )
+        }
 
         do {
             let library = try device.makeLibrary(source: Self.metalShaderSource, options: nil)
@@ -127,7 +138,9 @@ public final class BeautyEngine: @unchecked Sendable {
             bgClean: settings.bgClean / 100.0,
             eyeContact: settings.eyeContact ? 1.0 : 0.0,
             hasPersonMask: maskTexture != nil ? 1.0 : 0.0,
-            hasCustomBG: customBGTexture != nil ? 1.0 : 0.0
+            hasCustomBG: customBGTexture != nil ? 1.0 : 0.0,
+            watermarkEnabled: settings.watermarkEnabled ? 1.0 : 0.0,
+            hasWatermark: watermarkTexture != nil ? 1.0 : 0.0
         )
 
         encoder.setComputePipelineState(pipelineState)
@@ -135,6 +148,7 @@ public final class BeautyEngine: @unchecked Sendable {
         encoder.setTexture(outputTexture, index: 1)
         encoder.setTexture(maskTexture ?? inputTexture, index: 2)
         encoder.setTexture(customBGTexture ?? inputTexture, index: 3)
+        encoder.setTexture(watermarkTexture ?? inputTexture, index: 4)
         encoder.setBytes(&uniforms, length: MemoryLayout<BeautyUniforms>.stride, index: 0)
 
         let threadgroupSize = MTLSize(width: 16, height: 16, depth: 1)
@@ -217,6 +231,8 @@ public final class BeautyEngine: @unchecked Sendable {
         float eyeContact;
         float hasPersonMask;
         float hasCustomBG;
+        float watermarkEnabled;
+        float hasWatermark;
     };
 
     inline float3 applyColorFilter(float3 c, float filterIdx) {
@@ -290,6 +306,7 @@ public final class BeautyEngine: @unchecked Sendable {
         texture2d<float, access::write> outTex [[texture(1)]],
         texture2d<float, access::sample> personMaskTex [[texture(2)]],
         texture2d<float, access::sample> customBGTex [[texture(3)]],
+        texture2d<float, access::sample> watermarkTex [[texture(4)]],
         constant BeautyUniforms& u [[buffer(0)]],
         uint2 gid [[thread_position_in_grid]]
     ) {
@@ -465,6 +482,19 @@ public final class BeautyEngine: @unchecked Sendable {
         }
 
         result = applyColorFilter(result, u.filterIndex);
+
+        if (u.watermarkEnabled > 0.5 && u.hasWatermark > 0.5) {
+            float wmW = 0.14;
+            float wmAspect = float(watermarkTex.get_height()) / max(1.0, float(watermarkTex.get_width()));
+            float wmH = wmW * wmAspect * (float(w) / max(1.0, float(h)));
+            float2 wmOrigin = float2(1.0 - wmW - 0.035, 1.0 - wmH - 0.045);
+            if (uv.x >= wmOrigin.x && uv.x <= wmOrigin.x + wmW && uv.y >= wmOrigin.y && uv.y <= wmOrigin.y + wmH) {
+                float2 wmUV = (uv - wmOrigin) / float2(wmW, wmH);
+                float4 wmSample = watermarkTex.sample(s, wmUV);
+                result = mix(result, wmSample.rgb, wmSample.a * 0.55);
+            }
+        }
+
         outTex.write(float4(result, baseColor.a), gid);
     }
     """

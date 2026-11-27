@@ -237,10 +237,11 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         if shouldCaptureStill {
             shouldCaptureStill = false
             let ciImage = CIImage(cvPixelBuffer: processed.pixelBuffer)
-            if let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) {
-                let uiImage = UIImage(cgImage: cgImage)
+            if let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent),
+               let jpegData = UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.95) {
                 PHPhotoLibrary.shared().performChanges {
-                    PHAssetChangeRequest.creationRequestForAsset(from: uiImage)
+                    let req = PHAssetCreationRequest.forAsset()
+                    req.addResource(with: .photo, data: jpegData, options: nil)
                 } completionHandler: { [weak self] success, error in
                     DispatchQueue.main.async {
                         self?.statusMessage = success ? "Photo saved to Photos" : "Photo failed: \(error?.localizedDescription ?? "Unknown")"

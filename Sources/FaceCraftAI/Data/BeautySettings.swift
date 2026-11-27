@@ -22,6 +22,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
     public var dslrBokeh: Float
     public var bgClean: Float
     public var eyeContact: Bool
+    public var watermarkEnabled: Bool
     public var colorFilter: String
 
     public init(
@@ -46,6 +47,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         dslrBokeh: Float = 0,
         bgClean: Float = 0,
         eyeContact: Bool = false,
+        watermarkEnabled: Bool = true,
         colorFilter: String = "None"
     ) {
         self.skinSmooth = skinSmooth
@@ -69,6 +71,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         self.dslrBokeh = dslrBokeh
         self.bgClean = bgClean
         self.eyeContact = eyeContact
+        self.watermarkEnabled = watermarkEnabled
         self.colorFilter = colorFilter
     }
 
