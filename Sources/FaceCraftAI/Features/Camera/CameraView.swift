@@ -9,6 +9,7 @@ public struct CameraView: View {
 
     @State private var selectedControl: BeautyControl = .skinSmooth
     @State private var showBeautyDrawer = false
+    @State private var hideControls = false
     @State private var showingSavePreset = false
     @State private var newPresetName = ""
     @State private var selectedBGItem: PhotosPickerItem?
@@ -45,6 +46,12 @@ public struct CameraView: View {
                 MetalPreviewView(cameraManager: cameraManager)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            hideControls.toggle()
+                        }
+                    }
             } else {
                 permissionPrompt
             }
@@ -68,7 +75,7 @@ public struct CameraView: View {
                 Spacer()
 
                 VStack(spacing: 12) {
-                    if showBeautyDrawer {
+                    if showBeautyDrawer && !hideControls {
                         beautyDrawer
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -128,31 +135,35 @@ public struct CameraView: View {
 
     private var topBar: some View {
         HStack {
-            HStack(spacing: 6) {
-                Circle()
-                    .fill(cameraManager.trackingConfidence > 0.3 ? Color.green : Color.orange)
-                    .frame(width: 8, height: 8)
-                Text(cameraManager.trackingConfidence > 0.3 ? "Face Tracked" : "No Face")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white)
+            if !hideControls {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(cameraManager.trackingConfidence > 0.3 ? Color.green : Color.orange)
+                        .frame(width: 8, height: 8)
+                    Text(cameraManager.trackingConfidence > 0.3 ? "Face Tracked" : "No Face")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.ultraThinMaterial)
+                .clipShape(Capsule())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(.ultraThinMaterial)
-            .clipShape(Capsule())
 
             Spacer()
 
             HStack(spacing: 10) {
-                Button {
-                    showingSavePreset = true
-                } label: {
-                    Image(systemName: "bookmark.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(.ultraThinMaterial)
-                        .clipShape(Circle())
+                if !hideControls {
+                    Button {
+                        showingSavePreset = true
+                    } label: {
+                        Image(systemName: "bookmark.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 38, height: 38)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Circle())
+                    }
                 }
 
                 Button {
@@ -314,19 +325,23 @@ public struct CameraView: View {
 
     private var bottomActionBar: some View {
         HStack {
-            Button {
-                cameraManager.showOriginal.toggle()
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: cameraManager.showOriginal ? "eye.slash.fill" : "eye.fill")
-                        .font(.system(size: 18))
-                    Text(cameraManager.showOriginal ? "Original" : "Compare")
-                        .font(.caption2)
+            if !hideControls {
+                Button {
+                    cameraManager.showOriginal.toggle()
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: cameraManager.showOriginal ? "eye.slash.fill" : "eye.fill")
+                            .font(.system(size: 18))
+                        Text(cameraManager.showOriginal ? "Original" : "Compare")
+                            .font(.caption2)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 64, height: 48)
+                    .background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 48)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+            } else {
+                Spacer().frame(width: 64)
             }
 
             Spacer()
@@ -361,7 +376,7 @@ public struct CameraView: View {
                             .clipShape(Circle())
                     }
                     .transition(.scale.combined(with: .opacity))
-                } else {
+                } else if !hideControls {
                     Button {
                         cameraManager.capturePhoto()
                     } label: {
@@ -377,19 +392,23 @@ public struct CameraView: View {
 
             Spacer()
 
-            Button {
-                showBeautyDrawer.toggle()
-            } label: {
-                VStack(spacing: 3) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 18))
-                    Text("Beauty")
-                        .font(.caption2)
+            if !hideControls {
+                Button {
+                    showBeautyDrawer.toggle()
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 18))
+                        Text("Beauty")
+                            .font(.caption2)
+                    }
+                    .foregroundStyle(showBeautyDrawer ? Color(hex: 0x8B5CF6) : .white)
+                    .frame(width: 64, height: 48)
+                    .background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
-                .foregroundStyle(showBeautyDrawer ? Color(hex: 0x8B5CF6) : .white)
-                .frame(width: 64, height: 48)
-                .background(.ultraThinMaterial)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+            } else {
+                Spacer().frame(width: 64)
             }
         }
     }
