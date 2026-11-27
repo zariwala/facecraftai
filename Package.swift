@@ -18,5 +18,6 @@ let package = Package(
             name: "FaceCraftAI",
             path: "Sources/FaceCraftAI"
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
