@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>FaceCraft AI</string>
+    <key>NSCameraUsageDescription</key>
+    <string>FaceCraft AI needs camera access to preview and record real-time beauty effects.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>FaceCraft AI needs microphone access to record synchronized audio with your videos.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>FaceCraft AI saves your watermark-free exported videos to Photos.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>FaceCraft AI accesses Photos to import existing videos for editing.</string>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+</dict>
+</plist>

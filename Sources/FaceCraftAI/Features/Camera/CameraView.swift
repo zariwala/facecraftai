@@ -1,0 +1,268 @@
+import SwiftUI
+
+public struct CameraView: View {
+    @ObservedObject var cameraManager: CameraManager
+    @ObservedObject var permissionManager: PermissionManager
+    @ObservedObject var presetStore: PresetStore
+
+    @State private var selectedControl: BeautyControl = .skinSmooth
+    @State private var showingSavePreset = false
+    @State private var newPresetName = ""
+
+    public enum BeautyControl: String, CaseIterable, Identifiable {
+        case skinSmooth = "Smooth"
+        case skinGlow = "Glow"
+        case faceSlim = "Slim"
+        case jawline = "Jaw"
+        case eyeSize = "Eyes"
+        case eyeBrightness = "Bright"
+        case teethWhitening = "Teeth"
+
+        public var id: String { rawValue }
+    }
+
+    public init(
+        cameraManager: CameraManager,
+        permissionManager: PermissionManager,
+        presetStore: PresetStore
+    ) {
+        self.cameraManager = cameraManager
+        self.permissionManager = permissionManager
+        self.presetStore = presetStore
+    }
+
+    public var body: some View {
+        ZStack {
+            Color(hex: 0x09090B).ignoresSafeArea()
+
+            if permissionManager.cameraAuthorized {
+                MetalPreviewView(cameraManager: cameraManager)
+                    .ignoresSafeArea()
+            } else {
+                permissionPrompt
+            }
+
+            VStack(spacing: 12) {
+                topBar
+                if let msg = cameraManager.statusMessage {
+                    Text(msg)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: 0x18181B).opacity(0.9))
+                        .clipShape(Capsule())
+                }
+                Spacer()
+                controlsPanel
+            }
+            .padding()
+        }
+        .task {
+            if !permissionManager.cameraAuthorized {
+                let granted = await permissionManager.requestCameraAndMic()
+                if granted {
+                    await permissionManager.requestPhotosAddOnly()
+                    cameraManager.start()
+                }
+            } else if !cameraManager.isRunning {
+                cameraManager.start()
+            }
+        }
+        .alert("Save Preset", isPresented: $showingSavePreset) {
+            TextField("Preset name", text: $newPresetName)
+            Button("Save") {
+                presetStore.savePreset(name: newPresetName, settings: cameraManager.settings)
+                newPresetName = ""
+            }
+            Button("Cancel", role: .cancel) { newPresetName = "" }
+        }
+    }
+
+    private var permissionPrompt: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "camera.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(Color(hex: 0x8B5CF6))
+            Text("Camera & Mic Access Required")
+                .font(.headline)
+                .foregroundStyle(.white)
+            Text("FaceCraft AI processes all facial effects locally on your iPhone.")
+                .font(.subheadline)
+                .foregroundStyle(Color(hex: 0xA1A1AA))
+                .multilineTextAlignment(.center)
+            Button("Grant Access") {
+                Task {
+                    if await permissionManager.requestCameraAndMic() {
+                        await permissionManager.requestPhotosAddOnly()
+                        cameraManager.start()
+                    }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(hex: 0x8B5CF6))
+        }
+        .padding(24)
+    }
+
+    private var topBar: some View {
+        HStack {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(cameraManager.trackingConfidence > 0.3 ? Color.green : Color.orange)
+                    .frame(width: 8, height: 8)
+                Text(cameraManager.trackingConfidence > 0.3 ? "Face Tracked" : "No Face")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color(hex: 0x18181B).opacity(0.85))
+            .clipShape(Capsule())
+
+            Spacer()
+
+            Button {
+                showingSavePreset = true
+            } label: {
+                Image(systemName: "bookmark.fill")
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    .background(Color(hex: 0x18181B).opacity(0.85))
+                    .clipShape(Circle())
+            }
+
+            Button {
+                cameraManager.switchCamera()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                    .foregroundStyle(.white)
+                    .padding(10)
+                    .background(Color(hex: 0x18181B).opacity(0.85))
+                    .clipShape(Circle())
+            }
+        }
+    }
+
+    private var controlsPanel: some View {
+        VStack(spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button("Reset") {
+                        cameraManager.settings = .neutral
+                    }
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color(hex: 0x18181B).opacity(0.85))
+                    .foregroundStyle(.white)
+                    .clipShape(Capsule())
+
+                    ForEach(presetStore.allPresets) { preset in
+                        Button(preset.name) {
+                            cameraManager.settings = preset.settings
+                        }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            cameraManager.settings == preset.settings
+                                ? Color(hex: 0x8B5CF6)
+                                : Color(hex: 0x18181B).opacity(0.85)
+                        )
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                    }
+                }
+            }
+
+            VStack(spacing: 8) {
+                HStack {
+                    Text(selectedControl.rawValue)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text("\(Int(activeBinding.wrappedValue))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(Color(hex: 0xA1A1AA))
+                }
+
+                Slider(value: activeBinding, in: 0...100, step: 1)
+                    .tint(Color(hex: 0x8B5CF6))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(BeautyControl.allCases) { control in
+                            Button(control.rawValue) {
+                                selectedControl = control
+                            }
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(selectedControl == control ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                        }
+                    }
+                }
+            }
+            .padding(12)
+            .background(Color(hex: 0x18181B).opacity(0.9))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+
+            HStack(spacing: 28) {
+                Button {
+                    cameraManager.showOriginal.toggle()
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: cameraManager.showOriginal ? "eye.slash.fill" : "eye.fill")
+                        Text(cameraManager.showOriginal ? "Original" : "Compare")
+                            .font(.caption2)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 60)
+                }
+
+                Button {
+                    cameraManager.toggleRecording()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .stroke(.white, lineWidth: 4)
+                            .frame(width: 72, height: 72)
+                        RoundedRectangle(cornerRadius: cameraManager.isRecording ? 8 : 30)
+                            .fill(Color(hex: 0xFF3B30))
+                            .frame(
+                                width: cameraManager.isRecording ? 28 : 58,
+                                height: cameraManager.isRecording ? 28 : 58
+                            )
+                            .animation(.easeInOut(duration: 0.2), value: cameraManager.isRecording)
+                    }
+                }
+
+                Spacer().frame(width: 60)
+            }
+        }
+    }
+
+    private var activeBinding: Binding<Float> {
+        switch selectedControl {
+        case .skinSmooth: return $cameraManager.settings.skinSmooth
+        case .skinGlow: return $cameraManager.settings.skinGlow
+        case .faceSlim: return $cameraManager.settings.faceSlim
+        case .jawline: return $cameraManager.settings.jawline
+        case .eyeSize: return $cameraManager.settings.eyeSize
+        case .eyeBrightness: return $cameraManager.settings.eyeBrightness
+        case .teethWhitening: return $cameraManager.settings.teethWhitening
+        }
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        let r = Double((hex >> 16) & 0xFF) / 255.0
+        let g = Double((hex >> 8) & 0xFF) / 255.0
+        let b = Double(hex & 0xFF) / 255.0
+        self.init(red: r, green: g, blue: b)
+    }
+}
