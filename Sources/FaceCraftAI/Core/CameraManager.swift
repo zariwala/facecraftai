@@ -202,12 +202,14 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         lastFrameWidth = CVPixelBufferGetWidth(pixelBuffer)
         lastFrameHeight = CVPixelBufferGetHeight(pixelBuffer)
 
-        let face = faceTracker.track(pixelBuffer: pixelBuffer)
+        let needsMask = settings.dslrBokeh > 1 || settings.bgClean > 1
+        let tracked = faceTracker.track(pixelBuffer: pixelBuffer, needsPersonMask: needsMask)
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
 
         guard let processed = engine.process(
             pixelBuffer: pixelBuffer,
-            face: face,
+            face: tracked.face,
+            personMask: tracked.personMask,
             settings: settings,
             showOriginal: showOriginal
         ) else {
@@ -221,7 +223,7 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         onProcessedTexture?(processed.texture)
 
         DispatchQueue.main.async { [weak self] in
-            self?.trackingConfidence = face.confidence
+            self?.trackingConfidence = tracked.face.confidence
         }
     }
 }

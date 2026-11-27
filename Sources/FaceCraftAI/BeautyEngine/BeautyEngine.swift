@@ -22,7 +22,9 @@ struct BeautyUniforms {
     var showOriginal: Float
     var filterIndex: Float
     var dslrBokeh: Float
+    var bgClean: Float
     var eyeContact: Float
+    var hasPersonMask: Float
 }
 
 public final class BeautyEngine: @unchecked Sendable {
@@ -58,18 +60,28 @@ public final class BeautyEngine: @unchecked Sendable {
     public func process(
         pixelBuffer: CVPixelBuffer,
         face: TrackedFace,
+        personMask: CVPixelBuffer?,
         settings: BeautySettings,
         showOriginal: Bool
     ) -> (pixelBuffer: CVPixelBuffer, texture: MTLTexture)? {
         let width = CVPixelBufferGetWidth(pixelBuffer)
         let height = CVPixelBufferGetHeight(pixelBuffer)
 
-        guard let inputTexture = makeTexture(from: pixelBuffer, width: width, height: height),
+        guard let inputTexture = makeTexture(from: pixelBuffer, width: width, height: height, format: .bgra8Unorm),
               let outBuffer = makeOutputPixelBuffer(width: width, height: height),
-              let outputTexture = makeTexture(from: outBuffer, width: width, height: height),
+              let outputTexture = makeTexture(from: outBuffer, width: width, height: height, format: .bgra8Unorm),
               let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {
             return nil
+        }
+
+        let maskTexture: MTLTexture? = personMask.flatMap { maskBuf in
+            makeTexture(
+                from: maskBuf,
+                width: CVPixelBufferGetWidth(maskBuf),
+                height: CVPixelBufferGetHeight(maskBuf),
+                format: .r8Unorm
+            )
         }
 
         let filterIdx = Float(BeautySettings.availableFilters.firstIndex(of: settings.colorFilter) ?? 0)
@@ -92,12 +104,15 @@ public final class BeautyEngine: @unchecked Sendable {
             showOriginal: showOriginal ? 1.0 : 0.0,
             filterIndex: filterIdx,
             dslrBokeh: settings.dslrBokeh / 100.0,
-            eyeContact: settings.eyeContact ? 1.0 : 0.0
+            bgClean: settings.bgClean / 100.0,
+            eyeContact: settings.eyeContact ? 1.0 : 0.0,
+            hasPersonMask: maskTexture != nil ? 1.0 : 0.0
         )
 
         encoder.setComputePipelineState(pipelineState)
         encoder.setTexture(inputTexture, index: 0)
         encoder.setTexture(outputTexture, index: 1)
+        encoder.setTexture(maskTexture ?? inputTexture, index: 2)
         encoder.setBytes(&uniforms, length: MemoryLayout<BeautyUniforms>.stride, index: 0)
 
         let threadgroupSize = MTLSize(width: 16, height: 16, depth: 1)
@@ -115,7 +130,7 @@ public final class BeautyEngine: @unchecked Sendable {
         return (outBuffer, outputTexture)
     }
 
-    private func makeTexture(from pixelBuffer: CVPixelBuffer, width: Int, height: Int) -> MTLTexture? {
+    private func makeTexture(from pixelBuffer: CVPixelBuffer, width: Int, height: Int, format: MTLPixelFormat) -> MTLTexture? {
         guard let cache = textureCache else { return nil }
         var cvTexture: CVMetalTexture?
         let status = CVMetalTextureCacheCreateTextureFromImage(
@@ -123,7 +138,7 @@ public final class BeautyEngine: @unchecked Sendable {
             cache,
             pixelBuffer,
             nil,
-            .bgra8Unorm,
+            format,
             width,
             height,
             0,
@@ -176,7 +191,9 @@ public final class BeautyEngine: @unchecked Sendable {
         float showOriginal;
         float filterIndex;
         float dslrBokeh;
+        float bgClean;
         float eyeContact;
+        float hasPersonMask;
     };
 
     inline float3 applyColorFilter(float3 c, float filterIdx) {
@@ -191,25 +208,28 @@ public final class BeautyEngine: @unchecked Sendable {
             float3 deepShadows = float3(0.03, 0.01, -0.02) * (1.0 - luma);
             float3 warmAmber = float3(0.12, 0.045, -0.06) * smoothstep(0.25, 0.85, luma);
             c = clamp((c - 0.48) * 1.24 + 0.46 + deepShadows + warmAmber, 0.0, 1.0);
-        } else if (idx == 3) { // Filmy 35mm
+        } else if (idx == 3) { // Neon Studio (cobalt blue backdrop + magenta rim)
+            float luma = dot(c, float3(0.299, 0.587, 0.114));
+            c = clamp(c * float3(0.98, 0.96, 1.15) + float3(0.05, -0.01, 0.08) * smoothstep(0.4, 0.9, luma), 0.0, 1.0);
+        } else if (idx == 4) { // Filmy 35mm
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             c = clamp((c - 0.5) * 1.20 + 0.50 + float3(0.04, 0.01, -0.03) * luma, 0.0, 1.0);
-        } else if (idx == 4) { // Studio Pro
+        } else if (idx == 5) { // Studio Pro
             c = clamp((c - 0.5) * 1.15 + 0.52 * float3(1.02, 1.01, 1.0), 0.0, 1.0);
-        } else if (idx == 5) { // Soft Warm
+        } else if (idx == 6) { // Soft Warm
             c = clamp(c * float3(1.06, 1.02, 0.94) + float3(0.02, 0.01, 0.0), 0.0, 1.0);
-        } else if (idx == 6) { // Cinematic
+        } else if (idx == 7) { // Cinematic
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             float3 shadows = float3(0.0, 0.05, 0.09) * (1.0 - luma);
             float3 highlights = float3(0.08, 0.03, -0.04) * luma;
             c = clamp((c - 0.5) * 1.15 + 0.5 + shadows + highlights, 0.0, 1.0);
-        } else if (idx == 7) { // Golden Hour
+        } else if (idx == 8) { // Golden Hour
             c = clamp(c * float3(1.10, 1.03, 0.88) + float3(0.03, 0.015, 0.0), 0.0, 1.0);
-        } else if (idx == 8) { // Rosy Glow
+        } else if (idx == 9) { // Rosy Glow
             c = clamp(c * float3(1.07, 0.98, 1.02) + float3(0.02, 0.0, 0.01), 0.0, 1.0);
-        } else if (idx == 9) { // Crisp Studio
+        } else if (idx == 10) { // Crisp Studio
             c = clamp((c - 0.5) * 1.18 + 0.51, 0.0, 1.0);
-        } else if (idx == 10) { // Noir B&W
+        } else if (idx == 11) { // Noir B&W
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             float bw = clamp((luma - 0.5) * 1.22 + 0.5, 0.0, 1.0);
             c = float3(bw);
@@ -245,6 +265,7 @@ public final class BeautyEngine: @unchecked Sendable {
     kernel void facecraftBeautyKernel(
         texture2d<float, access::sample> inTex [[texture(0)]],
         texture2d<float, access::write> outTex [[texture(1)]],
+        texture2d<float, access::sample> personMaskTex [[texture(2)]],
         constant BeautyUniforms& u [[buffer(0)]],
         uint2 gid [[thread_position_in_grid]]
     ) {
@@ -355,12 +376,20 @@ public final class BeautyEngine: @unchecked Sendable {
             result = mix(result, whitened, whiteAmt);
         }
 
-        // 7. DSLR shallow depth-of-field background bokeh
-        if (u.dslrBokeh > 0.01) {
-            float2 subjectDist = (warpedUV - u.faceCenter) / max(u.faceBox.zw * float2(1.05, 1.45), float2(0.18, 0.28));
-            float bgMask = smoothstep(0.75, 1.55, length(subjectDist)) * u.dslrBokeh * conf;
-            if (bgMask > 0.02) {
-                float2 bStep = float2(9.0 / float(w), 9.0 / float(h)) * bgMask;
+        // 7. DSLR shallow depth-of-field background bokeh & smooth background removal (person-segmentation aware)
+        if (u.dslrBokeh > 0.01 || u.bgClean > 0.01) {
+            float bgFactor = 0.0;
+            if (u.hasPersonMask > 0.5) {
+                float personVal = personMaskTex.sample(s, warpedUV).r;
+                bgFactor = 1.0 - smoothstep(0.25, 0.72, personVal);
+            } else {
+                float2 subjectDist = (warpedUV - u.faceCenter) / max(u.faceBox.zw * float2(1.05, 1.45), float2(0.18, 0.28));
+                bgFactor = smoothstep(0.75, 1.55, length(subjectDist)) * conf;
+            }
+
+            if (bgFactor > 0.02 && u.dslrBokeh > 0.01) {
+                float blurWeight = bgFactor * u.dslrBokeh;
+                float2 bStep = float2(10.0 / float(w), 10.0 / float(h)) * blurWeight;
                 float3 bokehSum = result;
                 const float2 bOffsets[8] = {
                     float2(-1, -1), float2(0, -1.2), float2(1, -1),
@@ -370,7 +399,14 @@ public final class BeautyEngine: @unchecked Sendable {
                 for (int i = 0; i < 8; i++) {
                     bokehSum += inTex.sample(s, warpedUV + bOffsets[i] * bStep).rgb;
                 }
-                result = mix(result, bokehSum / 9.0, clamp(bgMask * 0.9, 0.0, 1.0));
+                result = mix(result, bokehSum / 9.0, clamp(blurWeight * 0.92, 0.0, 1.0));
+            }
+
+            if (bgFactor > 0.02 && u.bgClean > 0.01) {
+                float3 studioBackdrop = (int(u.filterIndex + 0.5) == 3)
+                    ? float3(0.05, 0.14, 0.36) // Neon Studio blue backdrop
+                    : float3(0.06, 0.06, 0.08); // Clean dark studio backdrop
+                result = mix(result, studioBackdrop, clamp(bgFactor * u.bgClean, 0.0, 1.0));
             }
         }
 

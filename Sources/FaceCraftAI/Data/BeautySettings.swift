@@ -20,6 +20,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
     public var beardDensity: Float
     public var darkCircleRemoval: Float
     public var dslrBokeh: Float
+    public var bgClean: Float
     public var eyeContact: Bool
     public var colorFilter: String
 
@@ -43,6 +44,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         beardDensity: Float = 0,
         darkCircleRemoval: Float = 0,
         dslrBokeh: Float = 0,
+        bgClean: Float = 0,
         eyeContact: Bool = false,
         colorFilter: String = "None"
     ) {
@@ -65,11 +67,12 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         self.beardDensity = beardDensity
         self.darkCircleRemoval = darkCircleRemoval
         self.dslrBokeh = dslrBokeh
+        self.bgClean = bgClean
         self.eyeContact = eyeContact
         self.colorFilter = colorFilter
     }
 
-    public static let availableFilters = ["None", "Studio Matte", "Candlelight", "Filmy", "Studio Pro", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
+    public static let availableFilters = ["None", "Studio Matte", "Candlelight", "Neon Studio", "Filmy", "Studio Pro", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
 
     public static let neutral = BeautySettings()
 }

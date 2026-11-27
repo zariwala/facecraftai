@@ -19,6 +19,7 @@ public struct CameraView: View {
         case eyeBrightness = "Bright"
         case teethWhitening = "Teeth"
         case dslrBokeh = "DSLR"
+        case bgClean = "BG Clean"
 
         public var id: String { rawValue }
     }
@@ -345,6 +346,7 @@ public struct CameraView: View {
         case .eyeBrightness: return $cameraManager.settings.eyeBrightness
         case .teethWhitening: return $cameraManager.settings.teethWhitening
         case .dslrBokeh: return $cameraManager.settings.dslrBokeh
+        case .bgClean: return $cameraManager.settings.bgClean
         }
     }
 }

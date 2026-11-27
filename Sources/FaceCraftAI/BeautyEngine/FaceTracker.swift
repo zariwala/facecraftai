@@ -28,20 +28,32 @@ public struct TrackedFace: Sendable {
 public final class FaceTracker: @unchecked Sendable {
     private var smoothedFace = TrackedFace.none
     private let smoothingAlpha: Float = 0.5
+    private let segmentationRequest: VNGeneratePersonSegmentationRequest = {
+        let req = VNGeneratePersonSegmentationRequest()
+        req.qualityLevel = .balanced
+        req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        return req
+    }()
 
     public init() {}
 
-    public func track(pixelBuffer: CVPixelBuffer) -> TrackedFace {
+    public func track(pixelBuffer: CVPixelBuffer, needsPersonMask: Bool = false) -> (face: TrackedFace, personMask: CVPixelBuffer?) {
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
         let landmarksRequest = VNDetectFaceLandmarksRequest()
+        var requests: [VNRequest] = [landmarksRequest]
+        if needsPersonMask {
+            requests.append(segmentationRequest)
+        }
         do {
-            try handler.perform([landmarksRequest])
+            try handler.perform(requests)
         } catch {
-            return fadeOut()
+            return (fadeOut(), nil)
         }
 
+        let personMask = needsPersonMask ? segmentationRequest.results?.first?.pixelBuffer : nil
+
         guard let observation = landmarksRequest.results?.first else {
-            return fadeOut()
+            return (fadeOut(), personMask)
         }
 
         let box = observation.boundingBox
@@ -79,7 +91,7 @@ public final class FaceTracker: @unchecked Sendable {
         } else {
             smoothedFace = lerp(smoothedFace, target, t: smoothingAlpha)
         }
-        return smoothedFace
+        return (smoothedFace, personMask)
     }
 
     private func fadeOut() -> TrackedFace {
