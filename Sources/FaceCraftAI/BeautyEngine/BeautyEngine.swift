@@ -1,7 +1,9 @@
 import CoreVideo
 import Foundation
 import Metal
+import MetalKit
 import simd
+import UIKit
 
 struct BeautyUniforms {
     var faceBox: SIMD4<Float>
@@ -25,6 +27,7 @@ struct BeautyUniforms {
     var bgClean: Float
     var eyeContact: Float
     var hasPersonMask: Float
+    var hasCustomBG: Float
 }
 
 public final class BeautyEngine: @unchecked Sendable {
@@ -33,8 +36,25 @@ public final class BeautyEngine: @unchecked Sendable {
     private let pipelineState: MTLComputePipelineState
     private var textureCache: CVMetalTextureCache?
     private var outputPool: CVPixelBufferPool?
+    private var customBGTexture: MTLTexture?
     private var poolWidth = 0
     private var poolHeight = 0
+
+    public func setCustomBackgroundImage(_ image: UIImage?) {
+        guard let cgImage = image?.cgImage else {
+            customBGTexture = nil
+            return
+        }
+        let loader = MTKTextureLoader(device: device)
+        customBGTexture = try? loader.newTexture(
+            cgImage: cgImage,
+            options: [.SRGB: false, .origin: MTKTextureLoader.Origin.topLeft]
+        )
+    }
+
+    public var hasCustomBackground: Bool {
+        customBGTexture != nil
+    }
 
     public init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -106,13 +126,15 @@ public final class BeautyEngine: @unchecked Sendable {
             dslrBokeh: settings.dslrBokeh / 100.0,
             bgClean: settings.bgClean / 100.0,
             eyeContact: settings.eyeContact ? 1.0 : 0.0,
-            hasPersonMask: maskTexture != nil ? 1.0 : 0.0
+            hasPersonMask: maskTexture != nil ? 1.0 : 0.0,
+            hasCustomBG: customBGTexture != nil ? 1.0 : 0.0
         )
 
         encoder.setComputePipelineState(pipelineState)
         encoder.setTexture(inputTexture, index: 0)
         encoder.setTexture(outputTexture, index: 1)
         encoder.setTexture(maskTexture ?? inputTexture, index: 2)
+        encoder.setTexture(customBGTexture ?? inputTexture, index: 3)
         encoder.setBytes(&uniforms, length: MemoryLayout<BeautyUniforms>.stride, index: 0)
 
         let threadgroupSize = MTLSize(width: 16, height: 16, depth: 1)
@@ -194,6 +216,7 @@ public final class BeautyEngine: @unchecked Sendable {
         float bgClean;
         float eyeContact;
         float hasPersonMask;
+        float hasCustomBG;
     };
 
     inline float3 applyColorFilter(float3 c, float filterIdx) {
@@ -266,6 +289,7 @@ public final class BeautyEngine: @unchecked Sendable {
         texture2d<float, access::sample> inTex [[texture(0)]],
         texture2d<float, access::write> outTex [[texture(1)]],
         texture2d<float, access::sample> personMaskTex [[texture(2)]],
+        texture2d<float, access::sample> customBGTex [[texture(3)]],
         constant BeautyUniforms& u [[buffer(0)]],
         uint2 gid [[thread_position_in_grid]]
     ) {
@@ -376,37 +400,67 @@ public final class BeautyEngine: @unchecked Sendable {
             result = mix(result, whitened, whiteAmt);
         }
 
-        // 7. DSLR shallow depth-of-field background bokeh & smooth background removal (person-segmentation aware)
-        if (u.dslrBokeh > 0.01 || u.bgClean > 0.01) {
+        // 7. DSLR shallow depth-of-field background bokeh & custom studio/location background replacement
+        if (u.dslrBokeh > 0.01 || u.bgClean > 0.01 || u.hasCustomBG > 0.5) {
             float bgFactor = 0.0;
             if (u.hasPersonMask > 0.5) {
-                float personVal = personMaskTex.sample(s, warpedUV).r;
-                bgFactor = 1.0 - smoothstep(0.25, 0.72, personVal);
+                float2 mTexel = float2(1.5 / float(w), 1.5 / float(h));
+                float personVal = (
+                    personMaskTex.sample(s, warpedUV).r * 2.0 +
+                    personMaskTex.sample(s, warpedUV + float2(mTexel.x, 0)).r +
+                    personMaskTex.sample(s, warpedUV - float2(mTexel.x, 0)).r +
+                    personMaskTex.sample(s, warpedUV + float2(0, mTexel.y)).r +
+                    personMaskTex.sample(s, warpedUV - float2(0, mTexel.y)).r
+                ) / 6.0;
+                bgFactor = 1.0 - smoothstep(0.32, 0.78, personVal);
             } else {
                 float2 subjectDist = (warpedUV - u.faceCenter) / max(u.faceBox.zw * float2(1.05, 1.45), float2(0.18, 0.28));
                 bgFactor = smoothstep(0.75, 1.55, length(subjectDist)) * conf;
             }
 
-            if (bgFactor > 0.02 && u.dslrBokeh > 0.01) {
-                float blurWeight = bgFactor * u.dslrBokeh;
-                float2 bStep = float2(10.0 / float(w), 10.0 / float(h)) * blurWeight;
-                float3 bokehSum = result;
-                const float2 bOffsets[8] = {
-                    float2(-1, -1), float2(0, -1.2), float2(1, -1),
-                    float2(-1.2, 0),                 float2(1.2, 0),
-                    float2(-1,  1), float2(0,  1.2), float2(1,  1)
-                };
-                for (int i = 0; i < 8; i++) {
-                    bokehSum += inTex.sample(s, warpedUV + bOffsets[i] * bStep).rgb;
+            if (u.hasCustomBG > 0.5) {
+                float3 bgCol = customBGTex.sample(s, uv).rgb;
+                if (u.dslrBokeh > 0.01) {
+                    float2 bStep = float2(6.0 / float(w), 6.0 / float(h)) * u.dslrBokeh;
+                    bgCol = (
+                        bgCol +
+                        customBGTex.sample(s, uv + float2(-bStep.x, 0)).rgb +
+                        customBGTex.sample(s, uv + float2(bStep.x, 0)).rgb +
+                        customBGTex.sample(s, uv + float2(0, -bStep.y)).rgb +
+                        customBGTex.sample(s, uv + float2(0, bStep.y)).rgb
+                    ) / 5.0;
                 }
-                result = mix(result, bokehSum / 9.0, clamp(blurWeight * 0.92, 0.0, 1.0));
-            }
+                // Subtle drop shadow + ambient edge-light match so person blends naturally into custom background
+                if (u.hasPersonMask > 0.5) {
+                    float shadowMask = personMaskTex.sample(s, warpedUV - float2(0.012, -0.008)).r;
+                    float dropShadow = clamp(shadowMask * bgFactor, 0.0, 1.0);
+                    bgCol *= (1.0 - dropShadow * 0.42);
+                }
+                float edgeBand = smoothstep(0.05, 0.45, bgFactor) * (1.0 - smoothstep(0.55, 0.95, bgFactor));
+                result = mix(result, bgCol, edgeBand * 0.18);
+                result = mix(result, bgCol, clamp(bgFactor, 0.0, 1.0));
+            } else {
+                if (bgFactor > 0.02 && u.dslrBokeh > 0.01) {
+                    float blurWeight = bgFactor * u.dslrBokeh;
+                    float2 bStep = float2(10.0 / float(w), 10.0 / float(h)) * blurWeight;
+                    float3 bokehSum = result;
+                    const float2 bOffsets[8] = {
+                        float2(-1, -1), float2(0, -1.2), float2(1, -1),
+                        float2(-1.2, 0),                 float2(1.2, 0),
+                        float2(-1,  1), float2(0,  1.2), float2(1,  1)
+                    };
+                    for (int i = 0; i < 8; i++) {
+                        bokehSum += inTex.sample(s, warpedUV + bOffsets[i] * bStep).rgb;
+                    }
+                    result = mix(result, bokehSum / 9.0, clamp(blurWeight * 0.92, 0.0, 1.0));
+                }
 
-            if (bgFactor > 0.02 && u.bgClean > 0.01) {
-                float3 studioBackdrop = (int(u.filterIndex + 0.5) == 3)
-                    ? float3(0.05, 0.14, 0.36) // Neon Studio blue backdrop
-                    : float3(0.06, 0.06, 0.08); // Clean dark studio backdrop
-                result = mix(result, studioBackdrop, clamp(bgFactor * u.bgClean, 0.0, 1.0));
+                if (bgFactor > 0.02 && u.bgClean > 0.01) {
+                    float3 studioBackdrop = (int(u.filterIndex + 0.5) == 3)
+                        ? float3(0.05, 0.14, 0.36)
+                        : float3(0.06, 0.06, 0.08);
+                    result = mix(result, studioBackdrop, clamp(bgFactor * u.bgClean, 0.0, 1.0));
+                }
             }
         }
 

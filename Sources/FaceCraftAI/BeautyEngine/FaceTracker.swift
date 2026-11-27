@@ -30,7 +30,7 @@ public final class FaceTracker: @unchecked Sendable {
     private let smoothingAlpha: Float = 0.5
     private let segmentationRequest: VNGeneratePersonSegmentationRequest = {
         let req = VNGeneratePersonSegmentationRequest()
-        req.qualityLevel = .balanced
+        req.qualityLevel = .accurate
         req.outputPixelFormat = kCVPixelFormatType_OneComponent8
         return req
     }()

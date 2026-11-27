@@ -12,6 +12,7 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     @Published public var statusMessage: String?
     @Published public var usingFrontCamera = true
     @Published public var showOriginal = false
+    @Published public var hasCustomBackground = false
     @Published public var settings = BeautyPreset.builtIn[1].settings // Studio preset active on launch
 
     public let beautyEngine: BeautyEngine?
@@ -119,6 +120,11 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
         }
     }
 
+    public func setCustomBackground(_ image: UIImage?) {
+        beautyEngine?.setCustomBackgroundImage(image)
+        hasCustomBackground = (image != nil)
+    }
+
     public func togglePauseRecording() {
         guard isRecording else { return }
         isPaused.toggle()
@@ -202,7 +208,7 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         lastFrameWidth = CVPixelBufferGetWidth(pixelBuffer)
         lastFrameHeight = CVPixelBufferGetHeight(pixelBuffer)
 
-        let needsMask = settings.dslrBokeh > 1 || settings.bgClean > 1
+        let needsMask = settings.dslrBokeh > 1 || settings.bgClean > 1 || hasCustomBackground
         let tracked = faceTracker.track(pixelBuffer: pixelBuffer, needsPersonMask: needsMask)
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
 
@@ -220,10 +226,11 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             recorder.appendVideoFrame(processed.pixelBuffer, presentationTime: pts)
         }
 
+        let confidence = tracked.face.confidence
         onProcessedTexture?(processed.texture)
 
         DispatchQueue.main.async { [weak self] in
-            self?.trackingConfidence = tracked.face.confidence
+            self?.trackingConfidence = confidence
         }
     }
 }

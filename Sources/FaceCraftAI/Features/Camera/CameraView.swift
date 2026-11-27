@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 
 public struct CameraView: View {
     @ObservedObject var cameraManager: CameraManager
@@ -9,6 +11,7 @@ public struct CameraView: View {
     @State private var showBeautyDrawer = false
     @State private var showingSavePreset = false
     @State private var newPresetName = ""
+    @State private var selectedBGItem: PhotosPickerItem?
 
     public enum BeautyControl: String, CaseIterable, Identifiable {
         case skinSmooth = "Smooth"
@@ -241,6 +244,37 @@ public struct CameraView: View {
                             .background(cameraManager.settings.eyeContact ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B).opacity(0.85))
                             .foregroundStyle(.white)
                             .clipShape(Capsule())
+                    }
+
+                    PhotosPicker(selection: $selectedBGItem, matching: .images) {
+                        Label("BG Photo", systemImage: "photo.fill")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(cameraManager.hasCustomBackground ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B).opacity(0.85))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+                    .onChange(of: selectedBGItem) { _, newItem in
+                        Task {
+                            if let data = try? await newItem?.loadTransferable(type: Data.self),
+                               let uiImage = UIImage(data: data) {
+                                cameraManager.setCustomBackground(uiImage)
+                            }
+                        }
+                    }
+
+                    if cameraManager.hasCustomBackground {
+                        Button("Clear BG") {
+                            selectedBGItem = nil
+                            cameraManager.setCustomBackground(nil)
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.red.opacity(0.75))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
                     }
 
                     Text("Filter")
