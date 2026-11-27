@@ -15,6 +15,7 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     @Published public var usingFrontCamera = true
     @Published public var showOriginal = false
     @Published public var hasCustomBackground = false
+    @Published public var zoomFactor: CGFloat = 1.0
     @Published public var settings = BeautyPreset.builtIn[1].settings // Studio preset active on launch
 
     public let beautyEngine: BeautyEngine?
@@ -104,6 +105,25 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
 
     public func capturePhoto() {
         shouldCaptureStill = true
+    }
+
+    public func setZoom(_ factor: CGFloat) {
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.videoInput?.device else { return }
+            let minZ = device.minAvailableVideoZoomFactor
+            let maxZ = min(5.0, device.maxAvailableVideoZoomFactor)
+            let clamped = max(minZ, min(maxZ, factor))
+            do {
+                try device.lockForConfiguration()
+                device.videoZoomFactor = clamped
+                device.unlockForConfiguration()
+                DispatchQueue.main.async {
+                    self.zoomFactor = clamped
+                }
+            } catch {
+                // Ignore lock errors
+            }
+        }
     }
 
     private func configureSession(front: Bool) {

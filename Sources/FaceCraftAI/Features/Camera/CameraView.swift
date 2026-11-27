@@ -13,6 +13,7 @@ public struct CameraView: View {
     @State private var showingSavePreset = false
     @State private var newPresetName = ""
     @State private var selectedBGItem: PhotosPickerItem?
+    @State private var baseZoom: CGFloat = 1.0
 
     public enum BeautyControl: String, CaseIterable, Identifiable {
         case skinSmooth = "Smooth"
@@ -52,6 +53,15 @@ public struct CameraView: View {
                             hideControls.toggle()
                         }
                     }
+                    .gesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                cameraManager.setZoom(baseZoom * value)
+                            }
+                            .onEnded { _ in
+                                baseZoom = cameraManager.zoomFactor
+                            }
+                    )
             } else {
                 permissionPrompt
             }
@@ -154,6 +164,19 @@ public struct CameraView: View {
 
             HStack(spacing: 10) {
                 if !hideControls {
+                    Button {
+                        let nextZoom: CGFloat = cameraManager.zoomFactor < 1.5 ? 2.0 : (cameraManager.zoomFactor < 2.5 ? 3.0 : 1.0)
+                        baseZoom = nextZoom
+                        cameraManager.setZoom(nextZoom)
+                    } label: {
+                        Text(String(format: "%.1fx", cameraManager.zoomFactor))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .frame(width: 42, height: 38)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Circle())
+                    }
+
                     Button {
                         showingSavePreset = true
                     } label: {
