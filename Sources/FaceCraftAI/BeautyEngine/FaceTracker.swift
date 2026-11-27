@@ -26,27 +26,26 @@ public struct TrackedFace: Sendable {
 }
 
 public final class FaceTracker: @unchecked Sendable {
-    private let sequenceHandler = VNSequenceRequestHandler()
     private var smoothedFace = TrackedFace.none
-    private let smoothingAlpha: Float = 0.45
+    private let smoothingAlpha: Float = 0.5
 
     public init() {}
 
     public func track(pixelBuffer: CVPixelBuffer) -> TrackedFace {
-        let request = VNDetectFaceLandmarksRequest()
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: .up, options: [:])
+        let landmarksRequest = VNDetectFaceLandmarksRequest()
         do {
-            try sequenceHandler.perform([request], on: pixelBuffer, orientation: .up)
+            try handler.perform([landmarksRequest])
         } catch {
             return fadeOut()
         }
 
-        guard let observation = request.results?.first,
-              let landmarks = observation.landmarks else {
+        guard let observation = landmarksRequest.results?.first else {
             return fadeOut()
         }
 
         let box = observation.boundingBox
-        // Vision uses bottom-left origin; Metal textures use top-left origin.
+        // Vision uses bottom-left origin; Metal CVPixelBuffer textures use top-left origin.
         let topLeftY = Float(1.0 - box.origin.y - box.size.height)
         let normBox = SIMD4<Float>(
             Float(box.origin.x),
@@ -55,21 +54,23 @@ public final class FaceTracker: @unchecked Sendable {
             Float(box.size.height)
         )
 
-        let leftEye = centroid(of: landmarks.leftEye, in: box)
+        let landmarks = observation.landmarks
+        let leftEye = centroid(of: landmarks?.leftEye, in: box)
             ?? SIMD2<Float>(normBox.x + normBox.z * 0.34, normBox.y + normBox.w * 0.38)
-        let rightEye = centroid(of: landmarks.rightEye, in: box)
+        let rightEye = centroid(of: landmarks?.rightEye, in: box)
             ?? SIMD2<Float>(normBox.x + normBox.z * 0.66, normBox.y + normBox.w * 0.38)
-        let mouth = centroid(of: landmarks.innerLips ?? landmarks.outerLips, in: box)
+        let mouth = centroid(of: landmarks?.innerLips ?? landmarks?.outerLips, in: box)
             ?? SIMD2<Float>(normBox.x + normBox.z * 0.50, normBox.y + normBox.w * 0.74)
 
+        let conf = max(0.85, min(1.0, observation.confidence))
         let target = TrackedFace(
-            confidence: min(1.0, max(0.0, observation.confidence)),
+            confidence: conf,
             boundingBox: normBox,
             leftEyeCenter: leftEye,
             rightEyeCenter: rightEye,
-            eyeRadius: max(0.025, normBox.z * 0.12),
+            eyeRadius: max(0.03, normBox.z * 0.13),
             mouthCenter: mouth,
-            mouthSize: SIMD2<Float>(max(0.04, normBox.z * 0.28), max(0.02, normBox.w * 0.12)),
+            mouthSize: SIMD2<Float>(max(0.05, normBox.z * 0.30), max(0.025, normBox.w * 0.14)),
             faceCenter: SIMD2<Float>(normBox.x + normBox.z * 0.5, normBox.y + normBox.w * 0.5)
         )
 
@@ -82,7 +83,7 @@ public final class FaceTracker: @unchecked Sendable {
     }
 
     private func fadeOut() -> TrackedFace {
-        smoothedFace.confidence *= 0.75
+        smoothedFace.confidence *= 0.7
         if smoothedFace.confidence < 0.02 {
             smoothedFace = .none
         }

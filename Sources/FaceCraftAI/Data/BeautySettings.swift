@@ -19,6 +19,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
     public var beardColor: String
     public var beardDensity: Float
     public var darkCircleRemoval: Float
+    public var colorFilter: String
 
     public init(
         skinSmooth: Float = 0,
@@ -38,7 +39,8 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         hairVolume: Float = 0,
         beardColor: String = "original",
         beardDensity: Float = 0,
-        darkCircleRemoval: Float = 0
+        darkCircleRemoval: Float = 0,
+        colorFilter: String = "None"
     ) {
         self.skinSmooth = skinSmooth
         self.skinGlow = skinGlow
@@ -58,7 +60,10 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         self.beardColor = beardColor
         self.beardDensity = beardDensity
         self.darkCircleRemoval = darkCircleRemoval
+        self.colorFilter = colorFilter
     }
+
+    public static let availableFilters = ["None", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
 
     public static let neutral = BeautySettings()
 }
@@ -79,23 +84,23 @@ public struct BeautyPreset: Codable, Identifiable, Equatable, Sendable {
     public static let builtIn: [BeautyPreset] = [
         BeautyPreset(
             name: "Natural",
-            settings: BeautySettings(skinSmooth: 25, skinGlow: 20, faceSlim: 10, eyeSize: 10, eyeBrightness: 15, teethWhitening: 35)
+            settings: BeautySettings(skinSmooth: 35, skinGlow: 25, faceSlim: 12, eyeSize: 12, eyeBrightness: 20, teethWhitening: 40, colorFilter: "Soft Warm")
         ),
         BeautyPreset(
             name: "Studio",
-            settings: BeautySettings(skinSmooth: 50, skinGlow: 45, faceSlim: 20, jawline: 15, eyeSize: 15, eyeBrightness: 40, teethWhitening: 55)
+            settings: BeautySettings(skinSmooth: 55, skinGlow: 45, faceSlim: 22, jawline: 18, eyeSize: 18, eyeBrightness: 45, teethWhitening: 60, colorFilter: "Crisp")
         ),
         BeautyPreset(
             name: "Glamour",
-            settings: BeautySettings(skinSmooth: 75, skinGlow: 80, faceSlim: 40, jawline: 30, eyeSize: 35, eyeBrightness: 65, teethWhitening: 85)
+            settings: BeautySettings(skinSmooth: 75, skinGlow: 80, faceSlim: 38, jawline: 30, eyeSize: 32, eyeBrightness: 65, teethWhitening: 85, colorFilter: "Rosy")
         ),
         BeautyPreset(
             name: "Cinematic",
-            settings: BeautySettings(skinSmooth: 25, skinGlow: 30, faceSlim: 10, eyeSize: 5, eyeBrightness: 45, teethWhitening: 30)
+            settings: BeautySettings(skinSmooth: 30, skinGlow: 30, faceSlim: 10, eyeSize: 8, eyeBrightness: 40, teethWhitening: 35, colorFilter: "Cinematic")
         ),
         BeautyPreset(
             name: "Professional",
-            settings: BeautySettings(skinSmooth: 35, skinGlow: 25, faceSlim: 5, eyeSize: 5, eyeBrightness: 25, teethWhitening: 45)
+            settings: BeautySettings(skinSmooth: 40, skinGlow: 30, faceSlim: 8, eyeSize: 8, eyeBrightness: 30, teethWhitening: 50, colorFilter: "Golden")
         ),
     ]
 }

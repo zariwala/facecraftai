@@ -2,6 +2,7 @@
 import CoreVideo
 import Foundation
 import Metal
+import UIKit
 
 public final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
     @Published public var isRunning = false
@@ -29,6 +30,41 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     public override init() {
         self.beautyEngine = BeautyEngine()
         super.init()
+        DispatchQueue.main.async {
+            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleOrientationChange),
+            name: UIDevice.orientationDidChangeNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleOrientationChange() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let angle = self.desiredRotationAngle(for: UIDevice.current.orientation, front: self.usingFrontCamera)
+            self.sessionQueue.async { [weak self] in
+                guard let self, let connection = self.videoOutput.connection(with: .video) else { return }
+                if connection.isVideoRotationAngleSupported(angle) {
+                    connection.videoRotationAngle = angle
+                }
+            }
+        }
+    }
+
+    private func desiredRotationAngle(for orientation: UIDeviceOrientation, front: Bool) -> CGFloat {
+        switch orientation {
+        case .landscapeLeft:
+            return front ? 180 : 0
+        case .landscapeRight:
+            return front ? 0 : 180
+        case .portraitUpsideDown:
+            return 270
+        default:
+            return 90
+        }
     }
 
     public func start() {
@@ -122,8 +158,9 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
         }
 
         if let connection = videoOutput.connection(with: .video) {
-            if connection.isVideoRotationAngleSupported(90) {
-                connection.videoRotationAngle = 90
+            let angle = desiredRotationAngle(for: .portrait, front: front)
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
             }
             connection.isVideoMirrored = front
         }

@@ -20,6 +20,7 @@ struct BeautyUniforms {
     var eyeBrightness: Float
     var teethWhitening: Float
     var showOriginal: Float
+    var filterIndex: Float
 }
 
 public final class BeautyEngine: @unchecked Sendable {
@@ -69,6 +70,7 @@ public final class BeautyEngine: @unchecked Sendable {
             return nil
         }
 
+        let filterIdx = Float(BeautySettings.availableFilters.firstIndex(of: settings.colorFilter) ?? 0)
         var uniforms = BeautyUniforms(
             faceBox: face.boundingBox,
             leftEye: face.leftEyeCenter,
@@ -85,7 +87,8 @@ public final class BeautyEngine: @unchecked Sendable {
             eyeSize: settings.eyeSize / 100.0,
             eyeBrightness: settings.eyeBrightness / 100.0,
             teethWhitening: settings.teethWhitening / 100.0,
-            showOriginal: showOriginal ? 1.0 : 0.0
+            showOriginal: showOriginal ? 1.0 : 0.0,
+            filterIndex: filterIdx
         )
 
         encoder.setComputePipelineState(pipelineState)
@@ -167,7 +170,31 @@ public final class BeautyEngine: @unchecked Sendable {
         float eyeBrightness;
         float teethWhitening;
         float showOriginal;
+        float filterIndex;
     };
+
+    inline float3 applyColorFilter(float3 c, float filterIdx) {
+        int idx = int(filterIdx + 0.5);
+        if (idx == 1) { // Soft Warm
+            c = clamp(c * float3(1.06, 1.02, 0.94) + float3(0.02, 0.01, 0.0), 0.0, 1.0);
+        } else if (idx == 2) { // Cinematic (teal shadows, warm highlights)
+            float luma = dot(c, float3(0.299, 0.587, 0.114));
+            float3 shadows = float3(0.0, 0.05, 0.09) * (1.0 - luma);
+            float3 highlights = float3(0.08, 0.03, -0.04) * luma;
+            c = clamp((c - 0.5) * 1.15 + 0.5 + shadows + highlights, 0.0, 1.0);
+        } else if (idx == 3) { // Golden Hour
+            c = clamp(c * float3(1.10, 1.03, 0.88) + float3(0.03, 0.015, 0.0), 0.0, 1.0);
+        } else if (idx == 4) { // Rosy Glow
+            c = clamp(c * float3(1.07, 0.98, 1.02) + float3(0.02, 0.0, 0.01), 0.0, 1.0);
+        } else if (idx == 5) { // Crisp Studio
+            c = clamp((c - 0.5) * 1.18 + 0.51, 0.0, 1.0);
+        } else if (idx == 6) { // Noir B&W
+            float luma = dot(c, float3(0.299, 0.587, 0.114));
+            float bw = clamp((luma - 0.5) * 1.22 + 0.5, 0.0, 1.0);
+            c = float3(bw);
+        }
+        return c;
+    }
 
     inline float2 warpEye(float2 uv, float2 center, float radius, float amount) {
         if (amount <= 0.001 || radius <= 0.001) return uv;
@@ -175,7 +202,7 @@ public final class BeautyEngine: @unchecked Sendable {
         float dist = length(delta);
         if (dist < radius) {
             float norm = dist / radius;
-            float scale = 1.0 - amount * 0.28 * (1.0 - norm * norm);
+            float scale = 1.0 - amount * 0.42 * (1.0 - norm * norm);
             return center + delta * scale;
         }
         return uv;
@@ -183,12 +210,12 @@ public final class BeautyEngine: @unchecked Sendable {
 
     inline float2 warpFaceSlim(float2 uv, float4 box, float2 center, float slim, float jaw) {
         if ((slim <= 0.001 && jaw <= 0.001) || box.z <= 0.001) return uv;
-        float2 rel = (uv - center) / max(box.zw * 0.55, float2(0.001));
+        float2 rel = (uv - center) / max(box.zw * 0.65, float2(0.001));
         float r2 = dot(rel, rel);
-        if (r2 < 1.0 && uv.y > box.y + box.w * 0.25) {
+        if (r2 < 1.0 && uv.y > box.y + box.w * 0.20) {
             float falloff = (1.0 - r2);
             float lowerWeight = clamp((uv.y - (box.y + box.w * 0.35)) / max(box.w * 0.65, 0.01), 0.0, 1.0);
-            float pull = (slim * 0.12 + jaw * 0.08 * lowerWeight) * falloff;
+            float pull = (slim * 0.24 + jaw * 0.18 * lowerWeight) * falloff;
             uv.x += (center.x - uv.x) * -pull;
         }
         return uv;
@@ -207,8 +234,14 @@ public final class BeautyEngine: @unchecked Sendable {
         constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
         float2 uv = (float2(gid) + 0.5) / float2(w, h);
 
-        if (u.showOriginal > 0.5 || u.confidence < 0.05) {
+        if (u.showOriginal > 0.5) {
             outTex.write(inTex.sample(s, uv), gid);
+            return;
+        }
+
+        if (u.confidence < 0.05) {
+            float4 rawCol = inTex.sample(s, uv);
+            outTex.write(float4(applyColorFilter(rawCol.rgb, u.filterIndex), rawCol.a), gid);
             return;
         }
 
@@ -216,29 +249,30 @@ public final class BeautyEngine: @unchecked Sendable {
 
         // 1. Geometric warps (face slimming, jawline, eye enlargement)
         float2 warpedUV = warpFaceSlim(uv, u.faceBox, u.faceCenter, u.faceSlim * conf, u.jawline * conf);
-        warpedUV = warpEye(warpedUV, u.leftEye, u.eyeRadius * 1.35, u.eyeSize * conf);
-        warpedUV = warpEye(warpedUV, u.rightEye, u.eyeRadius * 1.35, u.eyeSize * conf);
+        warpedUV = warpEye(warpedUV, u.leftEye, u.eyeRadius * 1.5, u.eyeSize * conf);
+        warpedUV = warpEye(warpedUV, u.rightEye, u.eyeRadius * 1.5, u.eyeSize * conf);
 
         float4 baseColor = inTex.sample(s, warpedUV);
 
         // 2. Face & feature masks
-        float2 faceNorm = (warpedUV - u.faceCenter) / max(u.faceBox.zw * 0.5, float2(0.001));
-        float faceMask = smoothstep(1.15, 0.65, length(faceNorm));
+        float2 faceNorm = (warpedUV - u.faceCenter) / max(u.faceBox.zw * 0.55, float2(0.001));
+        float faceMask = smoothstep(1.25, 0.55, length(faceNorm));
 
-        float leftEyeMask = smoothstep(u.eyeRadius * 1.1, u.eyeRadius * 0.25, distance(warpedUV, u.leftEye));
-        float rightEyeMask = smoothstep(u.eyeRadius * 1.1, u.eyeRadius * 0.25, distance(warpedUV, u.rightEye));
+        float leftEyeMask = smoothstep(u.eyeRadius * 1.15, u.eyeRadius * 0.2, distance(warpedUV, u.leftEye));
+        float rightEyeMask = smoothstep(u.eyeRadius * 1.15, u.eyeRadius * 0.2, distance(warpedUV, u.rightEye));
         float eyeMask = clamp(leftEyeMask + rightEyeMask, 0.0, 1.0);
 
-        float2 mouthNorm = (warpedUV - u.mouthCenter) / max(u.mouthSize * 0.55, float2(0.001));
-        float mouthMask = smoothstep(1.1, 0.4, length(mouthNorm));
+        float2 mouthNorm = (warpedUV - u.mouthCenter) / max(u.mouthSize * 0.6, float2(0.001));
+        float mouthMask = smoothstep(1.15, 0.35, length(mouthNorm));
 
         float skinMask = clamp(faceMask * (1.0 - eyeMask) * (1.0 - mouthMask), 0.0, 1.0);
 
-        // 3. Edge-preserving bilateral-like skin smoothing
+        // 3. Multi-ring edge-preserving bilateral skin smoothing
         float smoothAmt = u.skinSmooth * conf * skinMask;
         float3 result = baseColor.rgb;
         if (smoothAmt > 0.01) {
-            float2 texel = float2(2.0 / float(w), 2.0 / float(h));
+            float2 texel1 = float2(3.5 / float(w), 3.5 / float(h));
+            float2 texel2 = float2(7.5 / float(w), 7.5 / float(h));
             float3 sum = baseColor.rgb;
             float weightSum = 1.0;
             const float2 offsets[8] = {
@@ -247,37 +281,53 @@ public final class BeautyEngine: @unchecked Sendable {
                 float2(-1,  1), float2(0,  1), float2(1,  1)
             };
             for (int i = 0; i < 8; i++) {
-                float3 sampleCol = inTex.sample(s, warpedUV + offsets[i] * texel).rgb;
-                float diff = length(sampleCol - baseColor.rgb);
-                float weight = exp(-diff * diff * 28.0);
-                sum += sampleCol * weight;
-                weightSum += weight;
+                float3 s1 = inTex.sample(s, warpedUV + offsets[i] * texel1).rgb;
+                float d1 = length(s1 - baseColor.rgb);
+                float w1 = exp(-d1 * d1 * 12.0);
+                sum += s1 * w1;
+                weightSum += w1;
+
+                float3 s2 = inTex.sample(s, warpedUV + offsets[i] * texel2).rgb;
+                float d2 = length(s2 - baseColor.rgb);
+                float w2 = exp(-d2 * d2 * 10.0) * 0.7;
+                sum += s2 * w2;
+                weightSum += w2;
             }
             float3 smoothed = sum / weightSum;
-            result = mix(result, smoothed, smoothAmt * 0.85);
+            result = mix(result, smoothed, smoothAmt * 0.92);
         }
 
-        // 4. Skin glow
+        // 4. Face glow (radiant brightening + soft warm lift)
         if (u.skinGlow > 0.01) {
-            float glowAmt = u.skinGlow * conf * skinMask * 0.14;
-            result = clamp(result + glowAmt * (1.0 - result * 0.35), 0.0, 1.0);
+            float glowAmt = u.skinGlow * conf * skinMask * 0.30;
+            float3 warmLift = float3(1.04, 1.01, 0.98);
+            result = clamp(result + glowAmt * warmLift * (1.0 - result * 0.25), 0.0, 1.0);
         }
 
         // 5. Eye brightness
         if (u.eyeBrightness > 0.01) {
-            float eyeBoost = u.eyeBrightness * conf * eyeMask * 0.22;
+            float eyeBoost = u.eyeBrightness * conf * eyeMask * 0.45;
             result = clamp(result * (1.0 + eyeBoost), 0.0, 1.0);
         }
 
-        // 6. Teeth whitening (targets bright/yellowish pixels inside mouth mask)
+        // 6. Teeth whitening & surface smoothing (evens out tooth texture & brightens)
         if (u.teethWhitening > 0.01 && mouthMask > 0.05) {
             float luma = dot(result, float3(0.299, 0.587, 0.114));
-            float toothMask = smoothstep(0.45, 0.72, luma) * mouthMask;
+            float sat = max(result.r, max(result.g, result.b)) - min(result.r, min(result.g, result.b));
+            float toothMask = smoothstep(0.35, 0.65, luma) * (1.0 - smoothstep(0.22, 0.45, sat)) * mouthMask;
             float whiteAmt = u.teethWhitening * conf * toothMask;
-            float3 whitened = mix(result, float3(min(1.0, luma + 0.12)), 0.65);
+            float2 toothStep = float2(2.0 / float(w), 2.0 / float(h));
+            float3 toothAvg = (
+                inTex.sample(s, warpedUV + float2(-toothStep.x, 0)).rgb +
+                inTex.sample(s, warpedUV + float2(toothStep.x, 0)).rgb +
+                result
+            ) / 3.0;
+            float avgLuma = dot(toothAvg, float3(0.299, 0.587, 0.114));
+            float3 whitened = mix(toothAvg, float3(min(1.0, avgLuma + 0.24)), 0.88);
             result = mix(result, whitened, whiteAmt);
         }
 
+        result = applyColorFilter(result, u.filterIndex);
         outTex.write(float4(result, baseColor.a), gid);
     }
     """

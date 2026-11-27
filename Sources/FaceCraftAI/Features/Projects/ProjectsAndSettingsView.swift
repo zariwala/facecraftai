@@ -3,10 +3,16 @@ import SwiftUI
 public struct PresetsView: View {
     @ObservedObject var presetStore: PresetStore
     @ObservedObject var cameraManager: CameraManager
+    var onApply: (() -> Void)?
 
-    public init(presetStore: PresetStore, cameraManager: CameraManager) {
+    public init(
+        presetStore: PresetStore,
+        cameraManager: CameraManager,
+        onApply: (() -> Void)? = nil
+    ) {
         self.presetStore = presetStore
         self.cameraManager = cameraManager
+        self.onApply = onApply
     }
 
     public var body: some View {
@@ -41,16 +47,18 @@ public struct PresetsView: View {
                 Text(preset.name)
                     .font(.headline)
                     .foregroundStyle(.white)
-                Text("Smooth \(Int(preset.settings.skinSmooth)) • Slim \(Int(preset.settings.faceSlim)) • Teeth \(Int(preset.settings.teethWhitening))")
+                Text("Smooth \(Int(preset.settings.skinSmooth)) • Glow \(Int(preset.settings.skinGlow)) • Slim \(Int(preset.settings.faceSlim)) • Teeth \(Int(preset.settings.teethWhitening))")
                     .font(.caption)
                     .foregroundStyle(Color(hex: 0xA1A1AA))
             }
             Spacer()
-            Button("Apply") {
+            Button(cameraManager.settings == preset.settings ? "Active" : "Apply") {
                 cameraManager.settings = preset.settings
+                cameraManager.statusMessage = "\(preset.name) applied"
+                onApply?()
             }
-            .buttonStyle(.bordered)
-            .tint(Color(hex: 0x8B5CF6))
+            .buttonStyle(.borderedProminent)
+            .tint(cameraManager.settings == preset.settings ? Color.green : Color(hex: 0x8B5CF6))
         }
         .listRowBackground(Color(hex: 0x18181B))
         .swipeActions(edge: .trailing) {

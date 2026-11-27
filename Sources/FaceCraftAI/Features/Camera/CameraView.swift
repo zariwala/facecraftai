@@ -226,10 +226,29 @@ public struct CameraView: View {
                     }
                 }
             }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("Filter")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color(hex: 0xA1A1AA))
+                    ForEach(BeautySettings.availableFilters, id: \.self) { filter in
+                        Button(filter) {
+                            cameraManager.settings.colorFilter = filter
+                        }
+                        .font(.caption2.weight(.medium))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(cameraManager.settings.colorFilter == filter ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B).opacity(0.85))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
+                    }
+                }
+            }
         }
-        .padding(12)
-        .background(Color(hex: 0x18181B).opacity(0.92))
-        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .padding(10)
+        .background(Color(hex: 0x18181B).opacity(0.88))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private var bottomActionBar: some View {
