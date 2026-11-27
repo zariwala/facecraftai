@@ -1,0 +1,35 @@
+name: Build FaceCraft AI IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install xtool
+        run: brew install xtool-org/tap/xtool
+
+      - name: Verify Xcode & iOS SDK
+        run: xcrun -sdk iphoneos -show-sdk-path
+
+      - name: Build unsigned IPA with xtool
+        run: xtool dev build --configuration release --ipa
+
+      - name: Locate built IPA
+        id: find_ipa
+        run: |
+          IPA_PATH=$(find . -maxdepth 4 -name "*.ipa" | head -n 1)
+          echo "Found IPA: $IPA_PATH"
+          echo "ipa_path=$IPA_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FaceCraftAI-iOS-IPA
+          path: ${{ steps.find_ipa.outputs.ipa_path }}
