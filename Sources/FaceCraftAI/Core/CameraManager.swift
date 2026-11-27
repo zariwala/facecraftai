@@ -28,6 +28,8 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     private let recorder = VideoRecorder()
 
     private var videoInput: AVCaptureDeviceInput?
+    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var rotationObservation: NSKeyValueObservation?
     private var lastFrameWidth = 1080
     private var lastFrameHeight = 1920
     private var shouldCaptureStill = false
@@ -36,41 +38,6 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     public override init() {
         self.beautyEngine = BeautyEngine()
         super.init()
-        DispatchQueue.main.async {
-            UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-        }
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleOrientationChange),
-            name: UIDevice.orientationDidChangeNotification,
-            object: nil
-        )
-    }
-
-    @objc private func handleOrientationChange() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            let angle = self.desiredRotationAngle(for: UIDevice.current.orientation, front: self.usingFrontCamera)
-            self.sessionQueue.async { [weak self] in
-                guard let self, let connection = self.videoOutput.connection(with: .video) else { return }
-                if connection.isVideoRotationAngleSupported(angle) {
-                    connection.videoRotationAngle = angle
-                }
-            }
-        }
-    }
-
-    private func desiredRotationAngle(for orientation: UIDeviceOrientation, front: Bool) -> CGFloat {
-        switch orientation {
-        case .landscapeLeft:
-            return front ? 180 : 0
-        case .landscapeRight:
-            return front ? 0 : 180
-        case .portraitUpsideDown:
-            return 270
-        default:
-            return 90
-        }
     }
 
     public func start() {
@@ -148,11 +115,13 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
         }
 
         let position: AVCaptureDevice.Position = front ? .front : .back
+        var activeDevice: AVCaptureDevice?
         if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position),
            let input = try? AVCaptureDeviceInput(device: device),
            session.canAddInput(input) {
             session.addInput(input)
             videoInput = input
+            activeDevice = device
         }
 
         if session.inputs.compactMap({ $0 as? AVCaptureDeviceInput }).allSatisfy({ !$0.device.hasMediaType(.audio) }),
@@ -181,17 +150,34 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
         }
 
         if let connection = videoOutput.connection(with: .video) {
-            let angle = desiredRotationAngle(for: .portrait, front: front)
-            if connection.isVideoRotationAngleSupported(angle) {
-                connection.videoRotationAngle = angle
+            if connection.isVideoRotationAngleSupported(90) {
+                connection.videoRotationAngle = 90
             }
             connection.isVideoMirrored = front
-            if connection.isVideoStabilizationSupported {
-                connection.preferredVideoStabilizationMode = .cinematic
-            }
         }
 
         session.commitConfiguration()
+
+        if let device = activeDevice {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+                self.rotationCoordinator = coordinator
+                self.applyRotationAngle(coordinator.videoRotationAngleForHorizonLevelCapture)
+                self.rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] coord, _ in
+                    self?.applyRotationAngle(coord.videoRotationAngleForHorizonLevelCapture)
+                }
+            }
+        }
+    }
+
+    private func applyRotationAngle(_ angle: CGFloat) {
+        sessionQueue.async { [weak self] in
+            guard let self, let connection = self.videoOutput.connection(with: .video) else { return }
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+        }
     }
 }
 
