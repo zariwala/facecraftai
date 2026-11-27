@@ -1,7 +1,9 @@
 @preconcurrency import AVFoundation
+import CoreImage
 import CoreVideo
 import Foundation
 import Metal
+import Photos
 import UIKit
 
 public final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
@@ -28,6 +30,8 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     private var videoInput: AVCaptureDeviceInput?
     private var lastFrameWidth = 1080
     private var lastFrameHeight = 1920
+    private var shouldCaptureStill = false
+    private let ciContext = CIContext()
 
     public override init() {
         self.beautyEngine = BeautyEngine()
@@ -131,6 +135,10 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
         recorder.setPaused(isPaused)
     }
 
+    public func capturePhoto() {
+        shouldCaptureStill = true
+    }
+
     private func configureSession(front: Bool) {
         session.beginConfiguration()
         session.sessionPreset = .hd1920x1080
@@ -224,6 +232,21 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
 
         if isRecording {
             recorder.appendVideoFrame(processed.pixelBuffer, presentationTime: pts)
+        }
+
+        if shouldCaptureStill {
+            shouldCaptureStill = false
+            let ciImage = CIImage(cvPixelBuffer: processed.pixelBuffer)
+            if let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) {
+                let uiImage = UIImage(cgImage: cgImage)
+                PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAsset(from: uiImage)
+                } completionHandler: { [weak self] success, error in
+                    DispatchQueue.main.async {
+                        self?.statusMessage = success ? "Photo saved to Photos" : "Photo failed: \(error?.localizedDescription ?? "Unknown")"
+                    }
+                }
+            }
         }
 
         let confidence = tracked.face.confidence

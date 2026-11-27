@@ -257,7 +257,8 @@ public struct CameraView: View {
                     }
                     .onChange(of: selectedBGItem) { _, newItem in
                         Task {
-                            if let data = try? await newItem?.loadTransferable(type: Data.self),
+                            if let newItem,
+                               let data = try? await newItem.loadTransferable(type: Data.self),
                                let uiImage = UIImage(data: data) {
                                 cameraManager.setCustomBackground(uiImage)
                             }
@@ -348,6 +349,17 @@ public struct CameraView: View {
                             .clipShape(Circle())
                     }
                     .transition(.scale.combined(with: .opacity))
+                } else {
+                    Button {
+                        cameraManager.capturePhoto()
+                    } label: {
+                        Image(systemName: "camera.aperture")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Circle())
+                    }
                 }
             }
 
