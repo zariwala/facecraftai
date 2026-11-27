@@ -7,6 +7,7 @@ import UIKit
 public final class CameraManager: NSObject, ObservableObject, @unchecked Sendable {
     @Published public var isRunning = false
     @Published public var isRecording = false
+    @Published public var isPaused = false
     @Published public var trackingConfidence: Float = 0
     @Published public var statusMessage: String?
     @Published public var usingFrontCamera = true
@@ -99,6 +100,7 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     public func toggleRecording() {
         if isRecording {
             isRecording = false
+            isPaused = false
             recorder.stopRecording { [weak self] result in
                 DispatchQueue.main.async {
                     switch result {
@@ -111,9 +113,16 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
             }
         } else {
             statusMessage = nil
+            isPaused = false
             recorder.startRecording(width: lastFrameWidth, height: lastFrameHeight)
             isRecording = true
         }
+    }
+
+    public func togglePauseRecording() {
+        guard isRecording else { return }
+        isPaused.toggle()
+        recorder.setPaused(isPaused)
     }
 
     private func configureSession(front: Bool) {

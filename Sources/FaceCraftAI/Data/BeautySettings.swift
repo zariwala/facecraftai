@@ -69,7 +69,7 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         self.colorFilter = colorFilter
     }
 
-    public static let availableFilters = ["None", "Candlelight", "Filmy", "Studio Pro", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
+    public static let availableFilters = ["None", "Studio Matte", "Candlelight", "Filmy", "Studio Pro", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
 
     public static let neutral = BeautySettings()
 }

@@ -181,30 +181,35 @@ public final class BeautyEngine: @unchecked Sendable {
 
     inline float3 applyColorFilter(float3 c, float filterIdx) {
         int idx = int(filterIdx + 0.5);
-        if (idx == 1) { // Candlelight (matches warm amber/obsidian reference grade)
+        if (idx == 1) { // Studio Matte (matches dark studio portrait reference)
+            float luma = dot(c, float3(0.299, 0.587, 0.114));
+            float3 liftedBlacks = max(c, float3(0.04));
+            float3 warmSkin = float3(0.04, 0.015, -0.01) * smoothstep(0.25, 0.80, luma);
+            c = clamp((liftedBlacks - 0.5) * 1.16 + 0.50 + warmSkin, 0.0, 1.0);
+        } else if (idx == 2) { // Candlelight (matches warm amber/obsidian reference grade)
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             float3 deepShadows = float3(0.03, 0.01, -0.02) * (1.0 - luma);
             float3 warmAmber = float3(0.12, 0.045, -0.06) * smoothstep(0.25, 0.85, luma);
             c = clamp((c - 0.48) * 1.24 + 0.46 + deepShadows + warmAmber, 0.0, 1.0);
-        } else if (idx == 2) { // Filmy 35mm
+        } else if (idx == 3) { // Filmy 35mm
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             c = clamp((c - 0.5) * 1.20 + 0.50 + float3(0.04, 0.01, -0.03) * luma, 0.0, 1.0);
-        } else if (idx == 3) { // Studio Pro
+        } else if (idx == 4) { // Studio Pro
             c = clamp((c - 0.5) * 1.15 + 0.52 * float3(1.02, 1.01, 1.0), 0.0, 1.0);
-        } else if (idx == 4) { // Soft Warm
+        } else if (idx == 5) { // Soft Warm
             c = clamp(c * float3(1.06, 1.02, 0.94) + float3(0.02, 0.01, 0.0), 0.0, 1.0);
-        } else if (idx == 5) { // Cinematic
+        } else if (idx == 6) { // Cinematic
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             float3 shadows = float3(0.0, 0.05, 0.09) * (1.0 - luma);
             float3 highlights = float3(0.08, 0.03, -0.04) * luma;
             c = clamp((c - 0.5) * 1.15 + 0.5 + shadows + highlights, 0.0, 1.0);
-        } else if (idx == 6) { // Golden Hour
+        } else if (idx == 7) { // Golden Hour
             c = clamp(c * float3(1.10, 1.03, 0.88) + float3(0.03, 0.015, 0.0), 0.0, 1.0);
-        } else if (idx == 7) { // Rosy Glow
+        } else if (idx == 8) { // Rosy Glow
             c = clamp(c * float3(1.07, 0.98, 1.02) + float3(0.02, 0.0, 0.01), 0.0, 1.0);
-        } else if (idx == 8) { // Crisp Studio
+        } else if (idx == 9) { // Crisp Studio
             c = clamp((c - 0.5) * 1.18 + 0.51, 0.0, 1.0);
-        } else if (idx == 9) { // Noir B&W
+        } else if (idx == 10) { // Noir B&W
             float luma = dot(c, float3(0.299, 0.587, 0.114));
             float bw = clamp((luma - 0.5) * 1.22 + 0.5, 0.0, 1.0);
             c = float3(bw);

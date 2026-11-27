@@ -283,20 +283,36 @@ public struct CameraView: View {
 
             Spacer()
 
-            Button {
-                cameraManager.toggleRecording()
-            } label: {
-                ZStack {
-                    Circle()
-                        .stroke(.white, lineWidth: 4)
-                        .frame(width: 70, height: 70)
-                    RoundedRectangle(cornerRadius: cameraManager.isRecording ? 8 : 28)
-                        .fill(Color(hex: 0xFF3B30))
-                        .frame(
-                            width: cameraManager.isRecording ? 28 : 56,
-                            height: cameraManager.isRecording ? 28 : 56
-                        )
-                        .animation(.easeInOut(duration: 0.2), value: cameraManager.isRecording)
+            HStack(spacing: 18) {
+                Button {
+                    cameraManager.toggleRecording()
+                } label: {
+                    ZStack {
+                        Circle()
+                            .stroke(.white, lineWidth: 3.5)
+                            .frame(width: 62, height: 62)
+                        RoundedRectangle(cornerRadius: cameraManager.isRecording ? 7 : 25)
+                            .fill(Color(hex: 0xFF3B30))
+                            .frame(
+                                width: cameraManager.isRecording ? 24 : 50,
+                                height: cameraManager.isRecording ? 24 : 50
+                            )
+                            .animation(.easeInOut(duration: 0.2), value: cameraManager.isRecording)
+                    }
+                }
+
+                if cameraManager.isRecording {
+                    Button {
+                        cameraManager.togglePauseRecording()
+                    } label: {
+                        Image(systemName: cameraManager.isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Circle())
+                    }
+                    .transition(.scale.combined(with: .opacity))
                 }
             }
 

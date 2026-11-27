@@ -10,7 +10,11 @@ public final class VideoRecorder: @unchecked Sendable {
     private var pixelBufferAdaptor: AVAssetWriterInputPixelBufferAdaptor?
     private var outputURL: URL?
     private var isWriting = false
+    private var isPaused = false
     private var sessionStarted = false
+    private var pauseStartTime: CMTime?
+    private var totalPauseOffset = CMTime.zero
+    private var lastRawVideoPTS: CMTime?
     private let queue = DispatchQueue(label: "com.facecraft.ai.recorder")
 
     public init() {}
@@ -65,13 +69,35 @@ public final class VideoRecorder: @unchecked Sendable {
             self.pixelBufferAdaptor = adaptor
             self.outputURL = url
             self.sessionStarted = false
+            self.isPaused = false
+            self.pauseStartTime = nil
+            self.totalPauseOffset = .zero
+            self.lastRawVideoPTS = nil
             self.isWriting = true
+        }
+    }
+
+    public func setPaused(_ paused: Bool) {
+        queue.async {
+            guard self.isWriting, self.isPaused != paused else { return }
+            self.isPaused = paused
+            if paused {
+                self.pauseStartTime = self.lastRawVideoPTS
+            } else if let start = self.pauseStartTime, let current = self.lastRawVideoPTS {
+                let delta = CMTimeSubtract(current, start)
+                if delta.isValid && CMTimeCompare(delta, .zero) > 0 {
+                    self.totalPauseOffset = CMTimeAdd(self.totalPauseOffset, delta)
+                }
+                self.pauseStartTime = nil
+            }
         }
     }
 
     public func appendVideoFrame(_ pixelBuffer: CVPixelBuffer, presentationTime: CMTime) {
         queue.async {
+            self.lastRawVideoPTS = presentationTime
             guard self.isWriting,
+                  !self.isPaused,
                   let writer = self.assetWriter,
                   let vInput = self.videoInput,
                   let adaptor = self.pixelBufferAdaptor,
@@ -79,13 +105,14 @@ public final class VideoRecorder: @unchecked Sendable {
                 return
             }
 
+            let adjustedPTS = CMTimeSubtract(presentationTime, self.totalPauseOffset)
             if !self.sessionStarted {
-                writer.startSession(atSourceTime: presentationTime)
+                writer.startSession(atSourceTime: adjustedPTS)
                 self.sessionStarted = true
             }
 
             if vInput.isReadyForMoreMediaData {
-                adaptor.append(pixelBuffer, withPresentationTime: presentationTime)
+                adaptor.append(pixelBuffer, withPresentationTime: adjustedPTS)
             }
         }
     }
@@ -93,6 +120,7 @@ public final class VideoRecorder: @unchecked Sendable {
     public func appendAudioSample(_ sampleBuffer: CMSampleBuffer) {
         queue.async {
             guard self.isWriting,
+                  !self.isPaused,
                   self.sessionStarted,
                   let writer = self.assetWriter,
                   let aInput = self.audioInput,
@@ -100,7 +128,27 @@ public final class VideoRecorder: @unchecked Sendable {
                   aInput.isReadyForMoreMediaData else {
                 return
             }
-            aInput.append(sampleBuffer)
+            if CMTimeCompare(self.totalPauseOffset, .zero) > 0 {
+                let rawPTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                var timing = CMSampleTimingInfo(
+                    duration: CMSampleBufferGetDuration(sampleBuffer),
+                    presentationTimeStamp: CMTimeSubtract(rawPTS, self.totalPauseOffset),
+                    decodeTimeStamp: .invalid
+                )
+                var adjustedBuffer: CMSampleBuffer?
+                CMSampleBufferCreateCopyWithNewTiming(
+                    allocator: kCFAllocatorDefault,
+                    sampleBuffer: sampleBuffer,
+                    sampleTimingEntryCount: 1,
+                    sampleTimingArray: &timing,
+                    sampleBufferOut: &adjustedBuffer
+                )
+                if let adjustedBuffer {
+                    aInput.append(adjustedBuffer)
+                }
+            } else {
+                aInput.append(sampleBuffer)
+            }
         }
     }
 
@@ -112,6 +160,7 @@ public final class VideoRecorder: @unchecked Sendable {
             }
 
             self.isWriting = false
+            self.isPaused = false
             self.videoInput?.markAsFinished()
             self.audioInput?.markAsFinished()
 
