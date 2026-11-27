@@ -19,6 +19,8 @@ public struct BeautySettings: Codable, Equatable, Sendable {
     public var beardColor: String
     public var beardDensity: Float
     public var darkCircleRemoval: Float
+    public var dslrBokeh: Float
+    public var eyeContact: Bool
     public var colorFilter: String
 
     public init(
@@ -40,6 +42,8 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         beardColor: String = "original",
         beardDensity: Float = 0,
         darkCircleRemoval: Float = 0,
+        dslrBokeh: Float = 0,
+        eyeContact: Bool = false,
         colorFilter: String = "None"
     ) {
         self.skinSmooth = skinSmooth
@@ -60,10 +64,12 @@ public struct BeautySettings: Codable, Equatable, Sendable {
         self.beardColor = beardColor
         self.beardDensity = beardDensity
         self.darkCircleRemoval = darkCircleRemoval
+        self.dslrBokeh = dslrBokeh
+        self.eyeContact = eyeContact
         self.colorFilter = colorFilter
     }
 
-    public static let availableFilters = ["None", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
+    public static let availableFilters = ["None", "Candlelight", "Filmy", "Studio Pro", "Soft Warm", "Cinematic", "Golden", "Rosy", "Crisp", "B&W"]
 
     public static let neutral = BeautySettings()
 }
@@ -88,7 +94,11 @@ public struct BeautyPreset: Codable, Identifiable, Equatable, Sendable {
         ),
         BeautyPreset(
             name: "Studio",
-            settings: BeautySettings(skinSmooth: 55, skinGlow: 45, faceSlim: 22, jawline: 18, eyeSize: 18, eyeBrightness: 45, teethWhitening: 60, colorFilter: "Crisp")
+            settings: BeautySettings(skinSmooth: 55, skinGlow: 45, faceSlim: 22, jawline: 18, eyeSize: 18, eyeBrightness: 45, teethWhitening: 60, dslrBokeh: 45, colorFilter: "Crisp")
+        ),
+        BeautyPreset(
+            name: "DSLR Pro",
+            settings: BeautySettings(skinSmooth: 45, skinGlow: 40, faceSlim: 15, jawline: 15, eyeSize: 12, eyeBrightness: 35, teethWhitening: 50, dslrBokeh: 80, colorFilter: "Cinematic")
         ),
         BeautyPreset(
             name: "Glamour",

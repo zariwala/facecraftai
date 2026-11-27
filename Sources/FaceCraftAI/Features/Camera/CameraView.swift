@@ -18,6 +18,7 @@ public struct CameraView: View {
         case eyeSize = "Eyes"
         case eyeBrightness = "Bright"
         case teethWhitening = "Teeth"
+        case dslrBokeh = "DSLR"
 
         public var id: String { rawValue }
     }
@@ -229,6 +230,18 @@ public struct CameraView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
+                    Button {
+                        cameraManager.settings.eyeContact.toggle()
+                    } label: {
+                        Label("Eye Contact", systemImage: "eye.circle.fill")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(cameraManager.settings.eyeContact ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B).opacity(0.85))
+                            .foregroundStyle(.white)
+                            .clipShape(Capsule())
+                    }
+
                     Text("Filter")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color(hex: 0xA1A1AA))
@@ -315,6 +328,7 @@ public struct CameraView: View {
         case .eyeSize: return $cameraManager.settings.eyeSize
         case .eyeBrightness: return $cameraManager.settings.eyeBrightness
         case .teethWhitening: return $cameraManager.settings.teethWhitening
+        case .dslrBokeh: return $cameraManager.settings.dslrBokeh
         }
     }
 }

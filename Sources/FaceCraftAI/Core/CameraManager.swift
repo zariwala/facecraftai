@@ -11,7 +11,7 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
     @Published public var statusMessage: String?
     @Published public var usingFrontCamera = true
     @Published public var showOriginal = false
-    @Published public var settings = BeautySettings.neutral
+    @Published public var settings = BeautyPreset.builtIn[1].settings // Studio preset active on launch
 
     public let beautyEngine: BeautyEngine?
     public var onProcessedTexture: ((MTLTexture) -> Void)?
@@ -163,6 +163,9 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
                 connection.videoRotationAngle = angle
             }
             connection.isVideoMirrored = front
+            if connection.isVideoStabilizationSupported {
+                connection.preferredVideoStabilizationMode = .cinematic
+            }
         }
 
         session.commitConfiguration()

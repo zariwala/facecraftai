@@ -1,3 +1,4 @@
 version: 1
 bundleID: com.facecraft.ai
 infoPath: Support/Info.plist
+iconPath: Resources/AppIcon.png
