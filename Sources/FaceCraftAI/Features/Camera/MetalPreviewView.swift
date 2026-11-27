@@ -18,7 +18,10 @@ public struct MetalPreviewView: UIViewRepresentable {
         view.framebufferOnly = false
         view.isPaused = true
         view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = true
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.contentMode = .scaleAspectFill
+        view.clipsToBounds = true
         view.delegate = context.coordinator
 
         let coordinator = context.coordinator
@@ -61,6 +64,8 @@ public struct MetalPreviewView: UIViewRepresentable {
             guard let ciImage = image else { return }
 
             let drawableSize = view.drawableSize
+            guard drawableSize.width > 0, drawableSize.height > 0 else { return }
+
             let scaleX = drawableSize.width / ciImage.extent.width
             let scaleY = drawableSize.height / ciImage.extent.height
             let scale = max(scaleX, scaleY)

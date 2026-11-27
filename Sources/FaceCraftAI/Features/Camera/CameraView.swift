@@ -6,6 +6,7 @@ public struct CameraView: View {
     @ObservedObject var presetStore: PresetStore
 
     @State private var selectedControl: BeautyControl = .skinSmooth
+    @State private var showBeautyDrawer = false
     @State private var showingSavePreset = false
     @State private var newPresetName = ""
 
@@ -37,13 +38,17 @@ public struct CameraView: View {
 
             if permissionManager.cameraAuthorized {
                 MetalPreviewView(cameraManager: cameraManager)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
             } else {
                 permissionPrompt
             }
 
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
                 topBar
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
                 if let msg = cameraManager.statusMessage {
                     Text(msg)
                         .font(.caption.weight(.medium))
@@ -52,12 +57,23 @@ public struct CameraView: View {
                         .padding(.vertical, 6)
                         .background(Color(hex: 0x18181B).opacity(0.9))
                         .clipShape(Capsule())
+                        .padding(.top, 8)
                 }
+
                 Spacer()
-                controlsPanel
+
+                VStack(spacing: 12) {
+                    if showBeautyDrawer {
+                        beautyDrawer
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    bottomActionBar
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
             }
-            .padding()
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.85), value: showBeautyDrawer)
         .task {
             if !permissionManager.cameraAuthorized {
                 let granted = await permissionManager.requestCameraAndMic()
@@ -117,44 +133,48 @@ public struct CameraView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(Color(hex: 0x18181B).opacity(0.85))
+            .background(.ultraThinMaterial)
             .clipShape(Capsule())
 
             Spacer()
 
-            Button {
-                showingSavePreset = true
-            } label: {
-                Image(systemName: "bookmark.fill")
-                    .foregroundStyle(.white)
-                    .padding(10)
-                    .background(Color(hex: 0x18181B).opacity(0.85))
-                    .clipShape(Circle())
-            }
+            HStack(spacing: 10) {
+                Button {
+                    showingSavePreset = true
+                } label: {
+                    Image(systemName: "bookmark.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Circle())
+                }
 
-            Button {
-                cameraManager.switchCamera()
-            } label: {
-                Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
-                    .foregroundStyle(.white)
-                    .padding(10)
-                    .background(Color(hex: 0x18181B).opacity(0.85))
-                    .clipShape(Circle())
+                Button {
+                    cameraManager.switchCamera()
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath.camera.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(.ultraThinMaterial)
+                        .clipShape(Circle())
+                }
             }
         }
     }
 
-    private var controlsPanel: some View {
-        VStack(spacing: 12) {
+    private var beautyDrawer: some View {
+        VStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button("Reset") {
                         cameraManager.settings = .neutral
                     }
                     .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color(hex: 0x18181B).opacity(0.85))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color(hex: 0x09090B).opacity(0.85))
                     .foregroundStyle(.white)
                     .clipShape(Capsule())
 
@@ -163,12 +183,12 @@ public struct CameraView: View {
                             cameraManager.settings = preset.settings
                         }
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
                         .background(
                             cameraManager.settings == preset.settings
                                 ? Color(hex: 0x8B5CF6)
-                                : Color(hex: 0x18181B).opacity(0.85)
+                                : Color(hex: 0x09090B).opacity(0.85)
                         )
                         .foregroundStyle(.white)
                         .clipShape(Capsule())
@@ -176,71 +196,93 @@ public struct CameraView: View {
                 }
             }
 
-            VStack(spacing: 8) {
-                HStack {
-                    Text(selectedControl.rawValue)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Text("\(Int(activeBinding.wrappedValue))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(Color(hex: 0xA1A1AA))
-                }
+            HStack(spacing: 10) {
+                Text(selectedControl.rawValue)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 52, alignment: .leading)
 
                 Slider(value: activeBinding, in: 0...100, step: 1)
                     .tint(Color(hex: 0x8B5CF6))
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(BeautyControl.allCases) { control in
-                            Button(control.rawValue) {
-                                selectedControl = control
-                            }
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(selectedControl == control ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B))
-                            .foregroundStyle(.white)
-                            .clipShape(Capsule())
+                Text("\(Int(activeBinding.wrappedValue))")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(Color(hex: 0xA1A1AA))
+                    .frame(width: 28, alignment: .trailing)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(BeautyControl.allCases) { control in
+                        Button(control.rawValue) {
+                            selectedControl = control
                         }
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(selectedControl == control ? Color(hex: 0x8B5CF6) : Color(hex: 0x09090B).opacity(0.85))
+                        .foregroundStyle(.white)
+                        .clipShape(Capsule())
                     }
                 }
             }
-            .padding(12)
-            .background(Color(hex: 0x18181B).opacity(0.9))
-            .clipShape(RoundedRectangle(cornerRadius: 16))
+        }
+        .padding(12)
+        .background(Color(hex: 0x18181B).opacity(0.92))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
 
-            HStack(spacing: 28) {
-                Button {
-                    cameraManager.showOriginal.toggle()
-                } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: cameraManager.showOriginal ? "eye.slash.fill" : "eye.fill")
-                        Text(cameraManager.showOriginal ? "Original" : "Compare")
-                            .font(.caption2)
-                    }
-                    .foregroundStyle(.white)
-                    .frame(width: 60)
+    private var bottomActionBar: some View {
+        HStack {
+            Button {
+                cameraManager.showOriginal.toggle()
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: cameraManager.showOriginal ? "eye.slash.fill" : "eye.fill")
+                        .font(.system(size: 18))
+                    Text(cameraManager.showOriginal ? "Original" : "Compare")
+                        .font(.caption2)
                 }
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 48)
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
 
-                Button {
-                    cameraManager.toggleRecording()
-                } label: {
-                    ZStack {
-                        Circle()
-                            .stroke(.white, lineWidth: 4)
-                            .frame(width: 72, height: 72)
-                        RoundedRectangle(cornerRadius: cameraManager.isRecording ? 8 : 30)
-                            .fill(Color(hex: 0xFF3B30))
-                            .frame(
-                                width: cameraManager.isRecording ? 28 : 58,
-                                height: cameraManager.isRecording ? 28 : 58
-                            )
-                            .animation(.easeInOut(duration: 0.2), value: cameraManager.isRecording)
-                    }
+            Spacer()
+
+            Button {
+                cameraManager.toggleRecording()
+            } label: {
+                ZStack {
+                    Circle()
+                        .stroke(.white, lineWidth: 4)
+                        .frame(width: 70, height: 70)
+                    RoundedRectangle(cornerRadius: cameraManager.isRecording ? 8 : 28)
+                        .fill(Color(hex: 0xFF3B30))
+                        .frame(
+                            width: cameraManager.isRecording ? 28 : 56,
+                            height: cameraManager.isRecording ? 28 : 56
+                        )
+                        .animation(.easeInOut(duration: 0.2), value: cameraManager.isRecording)
                 }
+            }
 
-                Spacer().frame(width: 60)
+            Spacer()
+
+            Button {
+                showBeautyDrawer.toggle()
+            } label: {
+                VStack(spacing: 3) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 18))
+                    Text("Beauty")
+                        .font(.caption2)
+                }
+                .foregroundStyle(showBeautyDrawer ? Color(hex: 0x8B5CF6) : .white)
+                .frame(width: 64, height: 48)
+                .background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 14))
             }
         }
     }
