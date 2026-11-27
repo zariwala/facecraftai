@@ -163,9 +163,9 @@ public final class CameraManager: NSObject, ObservableObject, @unchecked Sendabl
                 guard let self else { return }
                 let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
                 self.rotationCoordinator = coordinator
-                self.applyRotationAngle(coordinator.videoRotationAngleForHorizonLevelCapture)
-                self.rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] coord, _ in
-                    self?.applyRotationAngle(coord.videoRotationAngleForHorizonLevelCapture)
+                self.applyRotationAngle(coordinator.videoRotationAngleForHorizonLevelPreview)
+                self.rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] coord, _ in
+                    self?.applyRotationAngle(coord.videoRotationAngleForHorizonLevelPreview)
                 }
             }
         }

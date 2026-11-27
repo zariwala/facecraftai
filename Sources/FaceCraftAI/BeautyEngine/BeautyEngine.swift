@@ -400,11 +400,12 @@ public final class BeautyEngine: @unchecked Sendable {
             }
         }
 
-        // 6. Teeth whitening & surface smoothing (evens out tooth texture & brightens)
+        // 6. Teeth whitening & surface smoothing (removes yellow tone & evens tooth surface)
         if (u.teethWhitening > 0.01 && mouthMask > 0.05) {
             float luma = dot(result, float3(0.299, 0.587, 0.114));
             float sat = max(result.r, max(result.g, result.b)) - min(result.r, min(result.g, result.b));
-            float toothMask = smoothstep(0.35, 0.65, luma) * (1.0 - smoothstep(0.22, 0.45, sat)) * mouthMask;
+            float redBias = max(0.0, result.r - result.g);
+            float toothMask = smoothstep(0.26, 0.52, luma) * (1.0 - smoothstep(0.42, 0.70, sat)) * (1.0 - smoothstep(0.12, 0.28, redBias)) * mouthMask;
             float whiteAmt = u.teethWhitening * conf * toothMask;
             float2 toothStep = float2(2.0 / float(w), 2.0 / float(h));
             float3 toothAvg = (
@@ -413,7 +414,8 @@ public final class BeautyEngine: @unchecked Sendable {
                 result
             ) / 3.0;
             float avgLuma = dot(toothAvg, float3(0.299, 0.587, 0.114));
-            float3 whitened = mix(toothAvg, float3(min(1.0, avgLuma + 0.24)), 0.88);
+            float3 neutralWhite = float3(min(1.0, avgLuma + 0.28), min(1.0, avgLuma + 0.28), min(1.0, avgLuma + 0.30));
+            float3 whitened = mix(toothAvg, neutralWhite, 0.90);
             result = mix(result, whitened, whiteAmt);
         }
 

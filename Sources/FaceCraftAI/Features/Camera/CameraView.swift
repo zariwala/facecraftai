@@ -318,9 +318,9 @@ public struct CameraView: View {
                 }
             }
         }
-        .padding(10)
-        .background(Color(hex: 0x18181B).opacity(0.88))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .padding(8)
+        .background(Color(hex: 0x18181B).opacity(0.84))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private var bottomActionBar: some View {

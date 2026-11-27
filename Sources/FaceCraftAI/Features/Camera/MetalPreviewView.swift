@@ -68,12 +68,11 @@ public struct MetalPreviewView: UIViewRepresentable {
 
             let scaleX = drawableSize.width / ciImage.extent.width
             let scaleY = drawableSize.height / ciImage.extent.height
-            let scale = max(scaleX, scaleY)
+            let scale = min(scaleX, scaleY)
             let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            let offsetX = (scaled.extent.width - drawableSize.width) * 0.5
-            let offsetY = (scaled.extent.height - drawableSize.height) * 0.5
-            let cropped = scaled.cropped(to: CGRect(x: offsetX, y: offsetY, width: drawableSize.width, height: drawableSize.height))
-                .transformed(by: CGAffineTransform(translationX: -offsetX, y: -offsetY))
+            let tx = (drawableSize.width - scaled.extent.width) * 0.5
+            let ty = (drawableSize.height - scaled.extent.height) * 0.5
+            let centered = scaled.transformed(by: CGAffineTransform(translationX: tx, y: ty))
 
             let destination = CIRenderDestination(
                 width: Int(drawableSize.width),
@@ -84,7 +83,7 @@ public struct MetalPreviewView: UIViewRepresentable {
             )
 
             do {
-                try ciContext.startTask(toRender: cropped, to: destination)
+                try ciContext.startTask(toRender: centered, to: destination)
                 commandBuffer.present(drawable)
                 commandBuffer.commit()
             } catch {
